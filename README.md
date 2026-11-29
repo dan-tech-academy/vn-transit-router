@@ -77,7 +77,10 @@ python3 tool/extract_osm.py $(date +%F) # tạo transit.json.gz từ OSM
 mv transit.json.gz data/ && rm transit.json
 python3 tool/merge_schedule.py         # bổ sung giờ chạy từ tool/hcm_schedule.json
 python3 tool/fix_routes.py             # sửa riêng từng tuyến theo tool/route_fixes.json
+python3 tool/normalize.py              # đưa về định dạng chuẩn và kiểm tra
 ```
+
+Định dạng dữ liệu và cách nhập dữ liệu GTFS của đơn vị vận hành (`tool/import_gtfs.py`): [docs/data-format.md](docs/data-format.md).
 
 Đẩy dữ liệu lên server (bucket R2 `ghee-transit-data`, phục vụ tại `https://ghee-data.dantech.app`):
 

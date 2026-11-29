@@ -10,6 +10,9 @@ for a year; manifest.json is uploaded last and is the only file revalidated.
 """
 import gzip, hashlib, json, os, re, subprocess, sys, unicodedata
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import normalize
+
 SRC = 'data/transit.json.gz'
 OUT = 'dist/data'
 BUCKET = 'ghee-transit-data'
@@ -24,6 +27,9 @@ def slug(name):
 def build():
     raw = open(SRC, 'rb').read()
     d = json.loads(gzip.decompress(raw))
+    bad = normalize.check(d)
+    if bad:
+        sys.exit('\n'.join(bad[:50]) + f'\n{SRC}: {len(bad)} problem(s), nothing published')
     cities = {}
     for r in d['routes']:
         cities.setdefault(r['city'], []).append(r)
@@ -38,7 +44,7 @@ def build():
         # uses it to merge stops shared between cities and to keep the order.
         stops = [d['stops'][s] + [s] for s in local]
         body = json.dumps(
-            {'city': city, 'stops': stops, 'routes': out},
+            {'schema': d['schema'], 'city': city, 'stops': stops, 'routes': out},
             ensure_ascii=False, separators=(',', ':'),
         ).encode()
         blob = gzip.compress(body, 9, mtime=0)
@@ -58,7 +64,7 @@ def build():
         open(f'{OUT}/{f["path"]}', 'wb').write(blob)
         files.append(f)
     manifest = {
-        'format': 1, 'version': version, 'generated': d['generated'],
+        'format': 1, 'schema': d['schema'], 'version': version, 'generated': d['generated'],
         'source': d['source'], 'files': files,
     }
     with open(f'{OUT}/manifest.json', 'w') as f:
