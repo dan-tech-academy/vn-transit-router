@@ -8,10 +8,11 @@ of its trips follow. Hours come from frequencies.txt, or from the first-stop
 departures in stop_times.txt and the service days in calendar.txt.
 Lines imported earlier from the same --feed are replaced. With --replace, lines
 from other sources with the same mode and number in that city are removed too,
-so an official feed takes over from OpenStreetMap line by line.
+so an official feed takes over from OpenStreetMap line by line (lines without
+a number are never matched).
 The result goes through normalize.py and is only written when it is valid.
 """
-import argparse, collections, csv, io, os, statistics, sys, zipfile, zlib
+import argparse, collections, csv, datetime, io, math, os, statistics, sys, zipfile, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import normalize
@@ -21,9 +22,9 @@ from normalize import DAYS, hav
 # extended types of the same families.
 def mode_of(route_type):
     t = int(route_type)
-    if t in (3, 11) or 700 <= t < 900: return 'bus'
-    if t in (0, 1, 2, 12) or 100 <= t < 700 or 900 <= t < 1000: return 'metro'
-    if t == 4 or 1000 <= t < 1300: return 'ferry'
+    if t in (3, 11) or 200 <= t < 300 or 700 <= t < 900: return 'bus'  # 2xx: coach
+    if t in (0, 1, 2, 12) or 100 <= t < 200 or 400 <= t < 700 or 900 <= t < 1000: return 'metro'
+    if t == 4 or 1000 <= t < 1100 or 1200 <= t < 1300: return 'ferry'
     return None
 
 
@@ -63,22 +64,32 @@ def enc(pts):
     return ''.join(out)
 
 
+def along(a, b, p):
+    """How far along the segment a-b (0..1) the point nearest to p is."""
+    k = math.cos(math.radians(a[0]))
+    dx, dy = (b[1] - a[1]) * k, b[0] - a[0]
+    n = dx * dx + dy * dy
+    return 0.0 if n == 0 else min(1.0, max(0.0, (((p[1] - a[1]) * k) * dx + (p[0] - a[0]) * dy) / n))
+
+
 def hours(departures, ranges):
     """(opening hours, headway) from, per weekday, the departures and the
     (start, end, headway) frequency ranges at the first stop."""
     specs, gaps = [], []
     for day in range(7):
-        if ranges[day]:
-            rs = sorted(set(ranges[day]))
-            specs.append(','.join(f'{hhmm(a)}-{hhmm(b)}' for a, b, _ in rs))
-            gaps += [h for _, _, h in rs]
-            continue
-        dep = sorted(set(departures[day]))
-        if len(dep) >= 6:
-            specs.append(f'{hhmm(dep[0])}-{hhmm(dep[-1])}')
-            gaps += [b - a for a, b in zip(dep, dep[1:])]
+        # A run that starts after midnight is left out: the format has no
+        # way to write it on the day it belongs to.
+        rs = sorted({r for r in ranges[day] if r[0] < 1440})
+        dep = sorted({t for t in departures[day] if t < 1440 and not any(a <= t <= b for a, b, _ in rs)})
+        gaps += [h for _, _, h in rs]
+        if len(dep) >= 6 and not rs:
+            # A service day that runs on past midnight ends after 24:00.
+            late = sorted(set(departures[day]))
+            spans = [f'{hhmm(late[0])}-{hhmm(min(late[-1], 29 * 60 + 59))}']
+            gaps += [b - a for a, b in zip(late, late[1:])]
         else:
-            specs.append(','.join(hhmm(t) for t in dep))
+            spans = [hhmm(a) if a == b else f'{hhmm(a)}-{hhmm(b)}' for a, b, _ in rs] + [hhmm(t) for t in dep]
+        specs.append(','.join(spans))
     rules, day = [], 0
     while day < 7:
         end = day
@@ -106,10 +117,21 @@ def convert(feed, city, feed_name, network=''):
     service = {c['service_id']: [d for d, k in enumerate(
         ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')) if c.get(k) == '1']
         for c in read(feed, 'calendar.txt')}
+    # A service that exists only as added dates runs on the weekdays of those dates.
+    for c in read(feed, 'calendar_dates.txt'):
+        if c.get('exception_type') == '1' and c['service_id'] not in service:
+            day = datetime.datetime.strptime(c['date'], '%Y%m%d').weekday()
+            added = service.setdefault(('dates', c['service_id']), [])
+            if day not in added:
+                added.append(day)
+    service.update({k[1]: sorted(v) for k, v in list(service.items()) if isinstance(k, tuple)})
     freq = collections.defaultdict(list)
     for f in read(feed, 'frequencies.txt'):
-        freq[f['trip_id']].append((minutes(f['start_time']), minutes(f['end_time']),
-                                   max(1, round(int(f['headway_secs']) / 60))))
+        start, end = minutes(f['start_time']), minutes(f['end_time'])
+        every = max(1, round(int(f['headway_secs']) / 60))
+        # end_time is exclusive in GTFS; the app's ranges include their end.
+        if end > start:
+            freq[f['trip_id']].append((start, start + (end - start - 1) // every * every, every))
     price = {f['fare_id']: float(f['price']) for f in read(feed, 'fare_attributes.txt')
              if f.get('currency_type', '').upper() == 'VND'}
     fares = collections.defaultdict(set)
@@ -121,7 +143,16 @@ def convert(feed, city, feed_name, network=''):
     for t in trips.values():
         seq = sorted(times.get(t['trip_id'], []))
         if len(seq) >= 2:
-            by_line[(t['route_id'], t.get('direction_id') or '0')][tuple(s for _, s, _ in seq)].append((t, seq))
+            by_line[(t['route_id'], t.get('direction_id', ''))][tuple(s for _, s, _ in seq)].append((t, seq))
+    at = lambda sid: (float(gstops[sid]['stop_lat']), float(gstops[sid]['stop_lon']))
+    # Without direction_id, trips that start nearer the end of the line's main
+    # stop sequence than its start are the return direction.
+    for rid in {rid for rid, d in by_line if d == ''}:
+        patterns = by_line.pop((rid, ''))
+        main = max(patterns, key=lambda p: (len(patterns[p]), len(p)))
+        for p, ts in patterns.items():
+            back = hav(at(p[0]), at(main[-1])) < hav(at(p[0]), at(main[0]))
+            by_line[(rid, '1' if back else '0')][p] += ts
 
     stops, where, routes, skipped = [], {}, [], 0
     def stop(sid):
@@ -140,17 +171,26 @@ def convert(feed, city, feed_name, network=''):
                 skipped += 1; continue
             seq = list(pattern)
             first = patterns[pattern][0][0]
-            pts = [(float(gstops[s]['stop_lat']), float(gstops[s]['stop_lon'])) for s in seq]
+            pts = [at(s) for s in seq]
             shape = [(la, lo) for _, la, lo in sorted(shapes.get(first.get('shape_id', ''), []))]
             if len(shape) < 2:
                 shape = pts
             cum = [0]
             for a, b in zip(shape, shape[1:]):
                 cum.append(cum[-1] + hav(a, b))
-            idx, at = [], 0
+            idx, dist, seg, done = [], [], 0, 0.0
             for p in pts:
-                at = min(range(at, len(shape)), key=lambda i: hav(shape[i], p))
-                idx.append(at)
+                # Nearest point on the shape, not before the previous stop.
+                best = None
+                for i in range(seg, len(shape) - 1):
+                    t = along(shape[i], shape[i + 1], p)
+                    q = (shape[i][0] + t * (shape[i + 1][0] - shape[i][0]), shape[i][1] + t * (shape[i + 1][1] - shape[i][1]))
+                    d = hav(p, q)
+                    if best is None or d < best[0]:
+                        best = (d, i, t)
+                _, seg, t = best
+                done = max(done, cum[seg] + t * (cum[seg + 1] - cum[seg]))
+                idx.append(seg + (t > 0.5)); dist.append(done)
             departures = [[] for _ in range(7)]; ranges = [[] for _ in range(7)]
             for t, tseq in patterns[pattern]:
                 for day in service.get(t.get('service_id', ''), range(7)):
@@ -177,7 +217,7 @@ def convert(feed, city, feed_name, network=''):
                 'charge': '' if not lo else f'{lo} VND' if lo == hi else f'{lo}-{hi} VND',
                 'src': f'gtfs:{feed_name}',
                 'stops': [stop(s) for s in seq],
-                'dist': [round(cum[i]) for i in idx], 'idx': idx, 'shape': enc(shape),
+                'dist': [round(m - dist[0]) for m in dist], 'idx': idx, 'shape': enc(shape),
             })
     return stops, routes, skipped
 
@@ -185,7 +225,7 @@ def convert(feed, city, feed_name, network=''):
 def merge(d, stops, routes, replace=False):
     """Puts the converted lines in [d]; returns how many old lines were removed."""
     src = {r['src'] for r in routes}
-    taken = {(r['city'], r['mode'], r['ref']) for r in routes} if replace else set()
+    taken = {(r['city'], r['mode'], r['ref']) for r in routes if r['ref']} if replace else set()
     keep = [r for r in d['routes']
             if r.get('src', 'osm') not in src and (r['city'], r['mode'], r['ref']) not in taken]
     removed = len(d['routes']) - len(keep)

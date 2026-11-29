@@ -8,7 +8,7 @@ Uploading needs CLOUDFLARE_API_TOKEN (R2 write) and CLOUDFLARE_ACCOUNT_ID.
 City files live under a versioned path and never change, so they are cached
 for a year; manifest.json is uploaded last and is the only file revalidated.
 """
-import gzip, hashlib, json, os, re, subprocess, sys, unicodedata
+import collections, gzip, hashlib, json, os, re, subprocess, sys, unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import normalize
@@ -33,6 +33,9 @@ def build():
     cities = {}
     for r in d['routes']:
         cities.setdefault(r['city'], []).append(r)
+    slugs = collections.Counter(slug(c) for c in cities)
+    if max(slugs.values()) > 1:
+        sys.exit(f'city names that differ only in spelling: {[c for c in cities if slugs[slug(c)] > 1]}')
     blobs = []
     for city, routes in cities.items():
         local, out = {}, []

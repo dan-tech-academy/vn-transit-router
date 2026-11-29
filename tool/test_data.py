@@ -95,6 +95,35 @@ class GtfsTest(unittest.TestCase):
         self.assertEqual((out['stops'], len(d['stops'])), ([0, 4, 5], 6))
         self.assertEqual((out['idx'], out['dist'][0]), ([0, 2, 3], 0))
 
+    def test_hours(self):
+        day = lambda dep=(), rng=(): import_gtfs.hours([list(dep)] * 7, [list(rng)] * 7)
+        # A frequency window keeps the timed trips outside it; runs that start after midnight are left out.
+        self.assertEqual(day([330, 600, 1290, 1470], [(360, 1260, 10), (1450, 1500, 10)]),
+                         ('Mo-Su 06:00-21:00,05:30,21:30', 10))
+        self.assertEqual(day([300 + 10 * i for i in range(120)]), ('Mo-Su 05:00-24:50', 10))
+        self.assertEqual(import_gtfs.mode_of('200'), 'bus')
+        self.assertIsNone(import_gtfs.mode_of('1100'))
+
+    def test_feed_variants(self):
+        feed = dict(FEED)
+        # No direction_id, service given only as dates, shape starting before the first stop.
+        feed['trips.txt'] = feed['trips.txt'].replace('direction_id', 'x').replace('R1,SA,', 'R1,DT,')
+        feed['calendar_dates.txt'] = 'service_id,date,exception_type\nDT,20270102,1\nDT,20270109,1\n'
+        feed['shapes.txt'] = feed['shapes.txt'].replace('SH,10.7725,106.698,1', 'SH,10.78,106.71,0\nSH,10.7725,106.698,1')
+        feed['frequencies.txt'] = 'trip_id,start_time,end_time,headway_secs\nTB,05:30:00,07:00:00,1800\n'
+        with tempfile.TemporaryDirectory() as folder:
+            for name, body in feed.items():
+                with open(os.path.join(folder, name), 'w', encoding='utf-8') as f:
+                    f.write(body)
+            stops, routes, _ = import_gtfs.convert(folder, 'TP. Hồ Chí Minh', 'mau')
+        d = n.normalize(base())
+        import_gtfs.merge(d, stops, routes)
+        self.assertEqual(n.check(n.normalize(d)), [])
+        out, back = d['routes'][1:]
+        self.assertEqual((out['oh'], out['dist'][0], out['idx']), ('Mo-Fr 05:00-06:45; Sa 07:00', 0, [1, 3, 4]))
+        self.assertEqual((back['from'], back['oh'], back['hw']), ('Chợ Lớn', 'Mo-Fr 05:30-06:30', 30))
+        self.assertTrue(all(b > a for a, b in zip(out['dist'], out['dist'][1:])))
+
 
 if __name__ == '__main__':
     unittest.main()

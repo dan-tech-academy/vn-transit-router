@@ -280,11 +280,12 @@ def check(d):
 
 if __name__ == '__main__':
     d = load()
-    if '--check' not in sys.argv:
-        save(normalize(d))
-    bad = check(d)
+    write = '--check' not in sys.argv
+    bad = check(normalize(d) if write else d)
     for b in bad[:50]:
         print(b, file=sys.stderr)
     if bad:
-        sys.exit(f'{len(bad)} problem(s) in {PATH}')
+        sys.exit(f'{len(bad)} problem(s) in {PATH}' + (', file left as it was' if write else ''))
+    if write:
+        save(d)
     print(f'{PATH}: schema {SCHEMA}, {len(d["routes"])} routes, {len(d["stops"])} stops, ok')
