@@ -88,7 +88,9 @@ class StopDetailScreen extends StatelessWidget {
                   if (cities.isNotEmpty) cities,
                   tr(
                     '${routes.length} chiều tuyến đi qua trạm này',
-                    '${routes.length} route directions serve this stop',
+                    routes.length == 1
+                        ? '1 route direction serves this stop'
+                        : '${routes.length} route directions serve this stop',
                   ),
                 ].join(' · '),
                 style: t.textTheme.bodySmall?.copyWith(

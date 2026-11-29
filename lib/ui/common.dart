@@ -38,8 +38,12 @@ Color modeTint(TransitMode m) => switch (m) {
 };
 
 /// Readable text colour on [c]; some lines are tagged with very light colours.
-Color onColor(Color c) =>
-    c.computeLuminance() > 0.45 ? const Color(0xFF12422C) : Colors.white;
+/// Dark green or white, whichever contrasts more with [c].
+Color onColor(Color c) {
+  const dark = Color(0xFF12422C);
+  final l = c.computeLuminance() + 0.05;
+  return l / (dark.computeLuminance() + 0.05) > 1.05 / l ? dark : Colors.white;
+}
 
 IconData modeIcon(TransitMode m) => switch (m) {
   TransitMode.bus => Icons.directions_bus_rounded,
