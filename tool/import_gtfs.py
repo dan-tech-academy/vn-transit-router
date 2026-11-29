@@ -23,7 +23,7 @@ from normalize import DAYS, hav
 def mode_of(route_type):
     t = int(route_type)
     if t in (3, 11) or 200 <= t < 300 or 700 <= t < 900: return 'bus'  # 2xx: coach
-    if t in (0, 1, 2, 12) or 100 <= t < 200 or 400 <= t < 700 or 900 <= t < 1000: return 'metro'
+    if t in (0, 1, 2, 12) or 100 <= t < 200 or 300 <= t < 700 or 900 <= t < 1000: return 'metro'
     if t == 4 or 1000 <= t < 1100 or 1200 <= t < 1300: return 'ferry'
     return None
 
@@ -46,6 +46,11 @@ def read(feed, name):
 def minutes(hms):
     h, m = hms.split(':')[:2]
     return int(h) * 60 + int(m)
+
+
+def seconds(hms):
+    h, m, sec = (hms.split(':') + ['0'])[:3]
+    return int(h) * 3600 + int(m) * 60 + int(sec)
 
 
 def hhmm(m):
@@ -76,6 +81,17 @@ def hours(departures, ranges):
     """(opening hours, headway) from, per weekday, the departures and the
     (start, end, headway) frequency ranges at the first stop."""
     specs, gaps = [], []
+    # A day whose runs all start after midnight ("25:10") is really the next
+    # morning: an empty day would read as "runs at any time".
+    departures = [list(x) for x in departures]; ranges = [list(x) for x in ranges]
+    moved = [day for day in range(7)
+             if (departures[day] or ranges[day]) and min([*departures[day], *(a for a, _, _ in ranges[day])]) >= 1440]
+    late = [(departures[day], ranges[day]) for day in moved]
+    for day in moved:
+        departures[day], ranges[day] = [], []
+    for day, (dep, rng) in zip(moved, late):
+        departures[(day + 1) % 7] += [t - 1440 for t in dep]
+        ranges[(day + 1) % 7] += [(a - 1440, b - 1440, h) for a, b, h in rng]
     for day in range(7):
         # A run that starts after midnight is left out: the format has no
         # way to write it on the day it belongs to.
@@ -127,11 +143,11 @@ def convert(feed, city, feed_name, network=''):
     service.update({k[1]: sorted(v) for k, v in list(service.items()) if isinstance(k, tuple)})
     freq = collections.defaultdict(list)
     for f in read(feed, 'frequencies.txt'):
-        start, end = minutes(f['start_time']), minutes(f['end_time'])
-        every = max(1, round(int(f['headway_secs']) / 60))
+        start, end, every = seconds(f['start_time']), seconds(f['end_time']), max(60, int(f['headway_secs']))
         # end_time is exclusive in GTFS; the app's ranges include their end.
         if end > start:
-            freq[f['trip_id']].append((start, start + (end - start - 1) // every * every, every))
+            last = start + (end - start - 1) // every * every
+            freq[f['trip_id']].append((start // 60, last // 60, round(every / 60)))
     price = {f['fare_id']: float(f['price']) for f in read(feed, 'fare_attributes.txt')
              if f.get('currency_type', '').upper() == 'VND'}
     fares = collections.defaultdict(set)
@@ -190,7 +206,7 @@ def convert(feed, city, feed_name, network=''):
                         best = (d, i, t)
                 _, seg, t = best
                 done = max(done, cum[seg] + t * (cum[seg + 1] - cum[seg]))
-                idx.append(seg + (t > 0.5)); dist.append(done)
+                idx.append(max(idx[-1] if idx else 0, seg + (t > 0.5))); dist.append(done)
             departures = [[] for _ in range(7)]; ranges = [[] for _ in range(7)]
             for t, tseq in patterns[pattern]:
                 for day in service.get(t.get('service_id', ''), range(7)):
