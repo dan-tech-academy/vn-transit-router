@@ -69,6 +69,9 @@ def enc(pts):
     return ''.join(out)
 
 
+LAST = 29 * 60 + 59  # latest time the format can write
+
+
 def along(a, b, p):
     """How far along the segment a-b (0..1) the point nearest to p is."""
     k = math.cos(math.radians(a[0]))
@@ -98,13 +101,16 @@ def hours(departures, ranges):
         rs = sorted({r for r in ranges[day] if r[0] < 1440})
         dep = sorted({t for t in departures[day] if t < 1440 and not any(a <= t <= b for a, b, _ in rs)})
         gaps += [h for _, _, h in rs]
-        if len(dep) >= 6 and not rs:
-            # A service day that runs on past midnight ends after 24:00.
-            late = sorted(set(departures[day]))
-            spans = [f'{hhmm(late[0])}-{hhmm(min(late[-1], 29 * 60 + 59))}']
-            gaps += [b - a for a, b in zip(late, late[1:])]
+        # A service day that runs on past midnight ends after 24:00.
+        late = sorted(set(departures[day]))
+        step = [b - a for a, b in zip(late, late[1:])]
+        # Regular departures become a range; a long break in the day (night
+        # trips, then nothing until morning) keeps them as single times.
+        if len(dep) >= 6 and not rs and max(step) <= max(4 * statistics.median(step), 60):
+            spans = [f'{hhmm(late[0])}-{hhmm(min(late[-1], LAST))}']
+            gaps += step
         else:
-            spans = [hhmm(a) if a == b else f'{hhmm(a)}-{hhmm(b)}' for a, b, _ in rs] + [hhmm(t) for t in dep]
+            spans = [hhmm(a) if a == b else f'{hhmm(a)}-{hhmm(min(b, LAST))}' for a, b, _ in rs] + [hhmm(t) for t in dep]
         specs.append(','.join(spans))
     rules, day = [], 0
     while day < 7:

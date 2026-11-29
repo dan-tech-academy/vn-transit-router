@@ -103,6 +103,11 @@ class GtfsTest(unittest.TestCase):
         self.assertEqual(day([300 + 10 * i for i in range(120)]), ('Mo-Su 05:00-24:50', 10))
         # Runs that all start after midnight belong to the next morning.
         self.assertEqual(import_gtfs.hours([[1450, 1500]] + [[]] * 6, [[]] * 7), ('Tu 00:10,01:00', None))
+        # Night trips moved next to daytime ones do not turn into all-day service.
+        self.assertEqual(import_gtfs.hours([[1450, 1470]] + [[]] * 6, [[]] * 7)[0], 'Tu 00:10,00:30')
+        gap = import_gtfs.hours([[10, 30, 600, 620, 640, 660]] * 7, [[]] * 7)
+        self.assertEqual(gap, ('Mo-Su 00:10,00:30,10:00,10:20,10:40,11:00', None))
+        self.assertEqual(import_gtfs.hours([[]] * 7, [[(1380, 1800, 30)]] * 7), ('Mo-Su 23:00-29:59', 30))
         self.assertEqual(import_gtfs.seconds('07:00:30'), 25230)
         self.assertEqual(import_gtfs.mode_of('200'), 'bus')
         self.assertIsNone(import_gtfs.mode_of('1100'))

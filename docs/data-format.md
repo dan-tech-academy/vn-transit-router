@@ -63,7 +63,7 @@ python3 tool/publish_data.py --upload
 ```
 
 - Mỗi chiều của mỗi tuyến thành một bản ghi, theo dãy trạm mà nhiều chuyến đi nhất; các biến thể lộ trình khác bị bỏ.
-- Lịch chỉ ghi theo thứ trong tuần: dịch vụ chỉ khai bằng ngày cụ thể (`calendar_dates.txt`) được coi là chạy hằng tuần vào các thứ đó, và không xét ngày hiệu lực của `calendar.txt`.
+- Lịch chỉ ghi theo thứ trong tuần: dịch vụ chỉ khai bằng ngày cụ thể (`calendar_dates.txt`) được coi là chạy hằng tuần vào các thứ đó, không xét ngày hiệu lực của `calendar.txt` và các ngày thêm/bỏ riêng lẻ (lễ, Tết) của dịch vụ đã có lịch tuần.
 - Nhập lại cùng `--feed` thì thay các tuyến đã nhập trước đó.
 - `--replace` xoá tuyến cùng loại phương tiện và cùng số hiệu trong tỉnh/thành đó từ nguồn khác, để dữ liệu chính thức thay OpenStreetMap theo từng tuyến.
 - Không dùng thời gian chạy giữa các trạm của GTFS: app vẫn tính theo tốc độ trung bình.
