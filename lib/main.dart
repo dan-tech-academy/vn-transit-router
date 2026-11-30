@@ -155,8 +155,7 @@ class _HomeShellState extends State<HomeShell> {
       child: Semantics(
         button: true,
         selected: app.tab == index,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        child: InkWell(
           onTap: () => app.setTab(index),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
