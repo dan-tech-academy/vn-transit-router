@@ -9,9 +9,8 @@ import UIKit
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     // MAPS_API_KEY is set in ios/Flutter/Secrets.xcconfig (not committed).
-    if let key = Bundle.main.object(forInfoDictionaryKey: "MapsApiKey") as? String, !key.isEmpty {
-      GMSServices.provideAPIKey(key)
-    }
+    // Without one the map stays blank; the SDK throws if no key was given at all.
+    GMSServices.provideAPIKey(Bundle.main.object(forInfoDictionaryKey: "MapsApiKey") as? String ?? "")
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
