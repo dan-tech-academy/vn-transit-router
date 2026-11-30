@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vn_transit/data/transit_data.dart';
-import 'package:vn_transit/routing/router.dart';
 import 'package:vn_transit/routing/vehicles.dart';
 
 // Three stops 0.01 degrees of latitude apart (about 1112 m).

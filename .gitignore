@@ -48,3 +48,6 @@ app.*.map.json
 .widget_preview/
 
 /dist/
+
+# Google Maps SDK key for iOS builds
+ios/Flutter/Secrets.xcconfig

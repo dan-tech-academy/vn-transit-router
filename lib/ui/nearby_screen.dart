@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-import 'package:flutter_map/flutter_map.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
@@ -21,8 +20,8 @@ class NearbyScreen extends StatefulWidget {
 }
 
 class _NearbyScreenState extends State<NearbyScreen> {
-  final _map = MapController();
-  Geo _center = AppState.defaultCenter;
+  final _map = GheeMapController();
+  late Geo _center = context.read<AppState>().city.center;
   Geo? _me;
   bool _locating = false;
 
@@ -37,7 +36,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
         _me = g;
         _center = g;
       });
-      _map.move(ll(g), 16);
+      _map.move(g, 16);
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('$e')));
     } finally {
@@ -52,44 +51,37 @@ class _NearbyScreenState extends State<NearbyScreen> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
-    final data = context.watch<AppState>().data!;
+    final app = context.watch<AppState>();
+    final data = app.data!;
     final near = data.stopsNear(_center, 600);
     return Scaffold(
       body: Stack(
         alignment: Alignment.center,
         children: [
           const MapStatusBar(),
-          FlutterMap(
-            mapController: _map,
-            options: MapOptions(
-              initialCenter: ll(_center),
-              initialZoom: 16,
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-              ),
-              onPositionChanged: (camera, hasGesture) {
-                final c = geoOf(camera.center);
-                if (distanceBetween(c, _center) > 60) {
-                  setState(() => _center = c);
-                }
-              },
-            ),
-            children: [
-              const OsmTileLayer(),
-              MarkerLayer(
-                markers: [
-                  for (final (s, _) in near)
-                    dotMarker(
-                      s.geo,
-                      s.routes.isEmpty
-                          ? walkColor
-                          : modeTint(data.routes[s.routes.first].mode),
-                      onTap: () => _showStop(s),
-                    ),
-                  if (_me != null)
-                    pinMarker(_me!, Ios.blue, CupertinoIcons.person_fill),
-                ],
-              ),
+          GheeMap(
+            key: ValueKey(app.city.id),
+            controller: _map,
+            center: _center,
+            zoom: 16,
+            onIdle: (c) {
+              if (distanceBetween(c, _center) > 60) {
+                setState(() => _center = c);
+              }
+            },
+            dots: [
+              for (final (s, _) in near)
+                MapDot(
+                  s.geo,
+                  s.routes.isEmpty
+                      ? walkColor
+                      : modeTint(data.routes[s.routes.first].mode),
+                  onTap: () => _showStop(s),
+                ),
+            ],
+            pins: [
+              if (_me != null)
+                MapPin(_me!, Ios.blue, CupertinoIcons.person_fill),
             ],
           ),
           const IgnorePointer(

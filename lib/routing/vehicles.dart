@@ -2,10 +2,37 @@ import 'dart:math' as math;
 
 import '../data/geo.dart';
 import '../data/transit_data.dart';
-import 'router.dart';
 
-/// Where a vehicle would be if it left on schedule and kept the router's
-/// average speed. Not a measured position.
+/// Average speeds and stop times used to place vehicles; the data has no
+/// timetable between stops.
+class Timing {
+  static double speedOf(TransitMode m) => switch (m) {
+    TransitMode.bus => 22 / 3.6,
+    TransitMode.metro => 45 / 3.6,
+    TransitMode.ferry => 20 / 3.6,
+  };
+
+  static int dwellOf(TransitMode m) => switch (m) {
+    TransitMode.bus => 20,
+    TransitMode.metro => 30,
+    TransitMode.ferry => 120,
+  };
+
+  static int defaultHeadwayMin(TransitMode m) => switch (m) {
+    TransitMode.bus => 15,
+    TransitMode.metro => 10,
+    TransitMode.ferry => 60,
+  };
+}
+
+/// Seconds after leaving the first stop at which a vehicle leaves each stop.
+List<int> stopSeconds(TransitRoute r) => [
+  for (var i = 0; i < r.stops.length; i++)
+    (r.dist[i] / Timing.speedOf(r.mode)).round() + i * Timing.dwellOf(r.mode),
+];
+
+/// Where a vehicle would be if it left on schedule and kept the average
+/// speed of its kind. Not a measured position.
 class VehicleEstimate {
   final Geo position;
 
@@ -25,7 +52,7 @@ int _vnSeconds(DateTime t) {
 List<VehicleEstimate>? estimateVehicles(TransitRoute r, DateTime t) {
   if (r.scheduleOn(t) == null || r.stops.length < 2) return null;
   final times = stopSeconds(r);
-  final speed = RouterConfig.speedOf(r.mode);
+  final speed = Timing.speedOf(r.mode);
   final now = _vnSeconds(t);
   final out = <VehicleEstimate>[];
   for (final day in const [0, -1]) {

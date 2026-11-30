@@ -8,7 +8,7 @@ import 'package:provider/provider.dart';
 import '../l10n.dart';
 import '../app_state.dart';
 import '../data/geo.dart';
-import '../services/geocoder.dart';
+import '../services/transit_api.dart';
 import 'map_pick_screen.dart';
 
 class PlaceSearchScreen extends StatefulWidget {
@@ -23,7 +23,12 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
   final _controller = TextEditingController();
   bool _searchedOnline = false;
   List<Place> _stops = [];
-  List<Place> _online = [];
+  List<Suggestion> _online = [];
+
+  /// Groups this screen's suggestions and the final lookup into one billed
+  /// request.
+  final _session =
+      '${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(Object())}';
   bool _loading = false;
   String? _error;
   int _seq = 0;
@@ -93,7 +98,12 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
     final app = context.read<AppState>();
     final seq = ++_seq;
     try {
-      final res = await app.geocoder.search(q, near: app.lastKnown);
+      final res = await app.api.suggest(
+        q,
+        session: _session,
+        near: app.lastKnown ?? app.city.center,
+        lang: app.lang,
+      );
       if (!mounted || seq != _seq) return;
       setState(() {
         _online = res;
@@ -109,6 +119,29 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
           'Online place search failed. Check your connection.',
         );
       });
+    }
+  }
+
+  Future<void> _locate(Suggestion s) async {
+    final app = context.read<AppState>();
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _loading = true);
+    try {
+      final p = await app.api.locate(s, session: _session);
+      if (mounted) _done(p);
+    } catch (_) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Không lấy được vị trí địa điểm này.',
+              'Could not get this place\'s location.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -224,7 +257,14 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
             if (_stops.isNotEmpty) _header(tr('Trạm dừng', 'Stops')),
             for (final p in _stops) _tile(p, Icons.directions_bus_rounded),
             if (_online.isNotEmpty) _header(tr('Địa điểm', 'Places')),
-            for (final p in _online) _tile(p, CupertinoIcons.location),
+            for (final (i, p) in _online.indexed)
+              ListTile(
+                key: Key('suggestion-$i'),
+                leading: const Icon(CupertinoIcons.location),
+                title: Text(p.name),
+                subtitle: p.subtitle.isEmpty ? null : Text(p.subtitle),
+                onTap: () => _locate(p),
+              ),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.all(16),
@@ -243,7 +283,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
                     'Search places for “${_controller.text.trim()}”',
                   ),
                 ),
-                subtitle: const Text('OpenStreetMap'),
+                subtitle: const Text('Google Maps'),
                 onTap: () => _onSubmitted(_controller.text),
               ),
             if (_searchedOnline &&

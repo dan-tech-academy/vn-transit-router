@@ -3,18 +3,16 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../app_state.dart';
 import '../l10n.dart';
-import '../routing/router.dart';
-import '../services/geocoder.dart';
+import '../data/transit_data.dart';
+import '../routing/itinerary.dart';
+import '../services/transit_api.dart';
 import 'common.dart';
 import 'route_detail_screen.dart';
-import 'stop_detail_screen.dart';
 
 /// Plain-text summary of an itinerary for sharing.
 String itineraryShareText(
@@ -23,45 +21,62 @@ String itineraryShareText(
   Place to,
   DateTime departAt,
 ) {
+  final start = it.startAt(departAt), end = it.endAt(departAt);
   final b = StringBuffer()
     ..writeln('${AppState.placeName(from)} → ${AppState.placeName(to)}')
     ..writeln(
-      '${fmtDateTime(departAt)} – ${fmtClock(departAt.add(Duration(seconds: it.seconds)))}'
-      ' (${fmtDuration(it.seconds)})'
-      '${it.fare > 0 ? ' · ${tr('vé', 'fare')} ~${fmtMoney(it.fare)}' : ''}',
+      '${fmtDateTime(start)} – ${fmtClock(end)}'
+      ' (${fmtDuration(end.difference(start).inSeconds)})'
+      '${it.fare != null ? ' · ${tr('vé', 'fare')} ${fmtFare(it)}' : ''}',
     );
-  var clock = departAt;
   var n = 1;
-  for (final l in it.legs) {
-    // A ride is listed at its boarding time, after the wait.
-    final at = fmtClock(clock.add(Duration(seconds: l.waitSeconds)));
-    clock = clock.add(Duration(seconds: l.seconds + l.waitSeconds));
+  for (final (l, at) in legTimes(it, departAt)) {
+    final time = fmtClock(at);
     if (l.kind == LegKind.walk) {
       b.writeln(
         tr(
-          '$n. $at Đi bộ ${fmtDistance(l.metres)} đến ${_name(l.toName)}',
-          '$n. $at Walk ${fmtDistance(l.metres)} to ${_name(l.toName)}',
+          '$n. $time Đi bộ ${fmtDistance(l.metres)} đến ${_name(l.toName)}',
+          '$n. $time Walk ${fmtDistance(l.metres)} to ${_name(l.toName)}',
         ),
       );
     } else {
-      final r = l.route!;
       b.writeln(
         tr(
-          '$n. $at ${r.modeLabel} ${r.ref} từ ${l.fromName} đến ${l.toName} (${l.stopCount} trạm)',
-          '$n. $at ${r.modeLabel} ${r.ref} from ${l.fromName} to ${l.toName} (${l.stopCount} stops)',
+          '$n. $time ${modeLabel(l.mode)} ${l.label} từ ${l.fromName} đến ${l.toName} (${l.stopCount} trạm)',
+          '$n. $time ${modeLabel(l.mode)} ${l.label} from ${l.fromName} to ${l.toName} (${l.stopCount} stops)',
         ),
       );
     }
     n++;
   }
   b.write(
-    tr(
-      'Thời gian và giá vé là ước tính. Ghee, dữ liệu © OpenStreetMap.',
-      'Times and fares are estimates. Ghee, data © OpenStreetMap.',
-    ),
+    tr('Ghee · lộ trình từ Google Maps.', 'Ghee · directions by Google Maps.'),
   );
   return b.toString();
 }
+
+/// Each leg with the time it starts: rides at their departure, walks when
+/// the previous leg ends (the first so the first ride is caught).
+List<(Leg, DateTime)> legTimes(Itinerary it, DateTime asked) {
+  final out = <(Leg, DateTime)>[];
+  var clock = it.startAt(asked);
+  for (final l in it.legs) {
+    final at = l.departAt ?? clock;
+    out.add((l, at));
+    clock = l.arriveAt ?? at.add(Duration(seconds: l.seconds));
+  }
+  return out;
+}
+
+String fmtFare(Itinerary it) => it.fareCurrency == 'VND'
+    ? fmtMoney(it.fare!.round())
+    : '${it.fare} ${it.fareCurrency}';
+
+String modeLabel(TransitMode m) => switch (m) {
+  TransitMode.bus => tr('Xe buýt', 'Bus'),
+  TransitMode.metro => tr('Tàu', 'Train'),
+  TransitMode.ferry => tr('Tàu thuỷ', 'Ferry'),
+};
 
 String _name(String n) =>
     n == AppState.myLocationName ? tr('Vị trí của tôi', 'My location') : n;
@@ -84,99 +99,37 @@ class ItineraryScreen extends StatefulWidget {
 }
 
 class _ItineraryScreenState extends State<ItineraryScreen> {
-  late Itinerary itinerary = widget.itinerary;
+  Itinerary get itinerary => widget.itinerary;
   Place get from => widget.from;
   Place get to => widget.to;
   DateTime get departAt => widget.departAt;
-
-  /// null: loading, true: walks follow streets, false: straight lines.
-  bool? _streets = false;
-
-  /// The street walk is too long to catch a vehicle with a fixed departure.
-  bool _tooLate = false;
-
-  @override
-  void initState() {
-    super.initState();
-    final app = context.read<AppState>();
-    if (app.streetWalking &&
-        itinerary.legs.any((l) => l.kind == LegKind.walk && l.metres > 0)) {
-      _streets = null;
-      _loadStreets(app);
-    }
-  }
-
-  Future<void> _loadStreets(AppState app) async {
-    final speed = app.router!.config.walkSpeed;
-    final legs = await Future.wait([
-      for (final l in itinerary.legs)
-        if (l.kind == LegKind.walk && l.path.length >= 2 && l.metres > 0)
-          app.walkRouter
-              .route(l.path.first, l.path.last)
-              .then(
-                (w) => w == null
-                    ? null
-                    : l.rewalk(w.path, w.metres, (w.metres / speed).round()),
-              )
-        else
-          Future<Leg?>.value(l),
-    ]);
-    if (!mounted) return;
-    setState(() {
-      // Keep the estimate unless every walk was routed.
-      // ... and no fixed departure is missed by the longer walk.
-      final timed = legs.contains(null)
-          ? null
-          : withWalks(itinerary.legs, [for (final l in legs) l!], departAt);
-      _streets = timed != null;
-      _tooLate = timed == null && !legs.contains(null);
-      if (timed != null) itinerary = Itinerary(timed);
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final it = itinerary;
-    final allPoints = [for (final l in it.legs) ...l.path.map(ll)];
-    if (allPoints.isEmpty) allPoints.add(const LatLng(10.7725, 106.6980));
-    final samePoint = allPoints.every((p) => p == allPoints.first);
-    final polylines = legPolylines(it);
-    final markers = <Marker>[
-      for (final l in it.rides) ...[
-        dotMarker(l.path.first, modeColor(l.route!)),
-        dotMarker(l.path.last, modeColor(l.route!)),
-      ],
-      pinMarker(from.geo, originColor, Icons.trip_origin),
-      pinMarker(to.geo, destColor, CupertinoIcons.location_solid),
-    ];
-    final size = MediaQuery.sizeOf(context);
+    final points = [for (final l in it.legs) ...l.path];
+    if (points.isEmpty) points.add(from.geo);
+    final start = it.startAt(departAt), end = it.endAt(departAt);
     return Scaffold(
       body: Stack(
         children: [
           const MapStatusBar(),
-          FlutterMap(
-            options: MapOptions(
-              initialCameraFit: samePoint
-                  ? null
-                  : CameraFit.bounds(
-                      bounds: LatLngBounds.fromPoints(allPoints),
-                      padding: fitPadding(
-                        size.height,
-                        MediaQuery.paddingOf(context).top + 130,
-                        size.height * 0.5 + 20,
-                      ),
-                    ),
-              initialCenter: allPoints.first,
-              initialZoom: 16,
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-              ),
-            ),
-            children: [
-              const OsmTileLayer(),
-              PolylineLayer(polylines: polylines),
-              MarkerLayer(markers: markers),
+          GheeMap(
+            center: points.first,
+            zoom: 16,
+            fit: points,
+            padding: mapPadding(context, 0.5, bar: 90),
+            lines: legLines(it),
+            dots: [
+              for (final l in it.rides) ...[
+                MapDot(l.path.first, legColor(l)),
+                MapDot(l.path.last, legColor(l)),
+              ],
+            ],
+            pins: [
+              MapPin(from.geo, originColor, Icons.trip_origin, centred: true),
+              MapPin(to.geo, destColor, CupertinoIcons.location_solid),
             ],
           ),
           SafeArea(
@@ -226,7 +179,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Text(
-                    fmtDuration(it.seconds),
+                    fmtDuration(end.difference(start).inSeconds),
                     style: t.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -235,7 +188,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                   Expanded(
                     child: Text(
                       [
-                        '${fmtClock(departAt)} – ${fmtClock(departAt.add(Duration(seconds: it.seconds)))}',
+                        '${fmtClock(start)} – ${fmtClock(end)}',
                         if (!it.walkOnly)
                           it.transfers == 0
                               ? tr('Đi thẳng', 'Direct')
@@ -247,11 +200,8 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                           'Đi bộ ${fmtDistance(it.walkMetres)}',
                           'Walk ${fmtDistance(it.walkMetres)}',
                         ),
-                        if (it.fare > 0)
-                          tr(
-                            'Vé ~${fmtMoney(it.fare)}',
-                            'Fare ~${fmtMoney(it.fare)}',
-                          ),
+                        if (it.fare != null)
+                          tr('Vé ${fmtFare(it)}', 'Fare ${fmtFare(it)}'),
                       ].join(' · '),
                       style: t.textTheme.bodySmall?.copyWith(
                         color: t.colorScheme.onSurfaceVariant,
@@ -262,40 +212,6 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
               ),
               const SizedBox(height: 12),
               ..._steps(context),
-              const SizedBox(height: 12),
-              if (_streets == false &&
-                  !_tooLate &&
-                  it.legs.any((l) => l.kind == LegKind.walk && l.metres > 0))
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    key: const Key('load-streets'),
-                    icon: const Icon(Icons.directions_walk_rounded, size: 18),
-                    label: Text(
-                      tr(
-                        'Đi bộ theo phố (cần mạng)',
-                        'Street walking (online)',
-                      ),
-                    ),
-                    onPressed: () {
-                      setState(() => _streets = null);
-                      _loadStreets(context.read<AppState>());
-                    },
-                  ),
-                ),
-              Text(
-                '${tr('Thời gian và giá vé là ước tính.', 'Times and fares are estimates.')} '
-                '${switch (_streets) {
-                  null => tr('Đang tải đường đi bộ...', 'Loading walking paths...'),
-                  true => tr('Đi bộ theo phố: OSRM.', 'Street walking: OSRM.'),
-                  false when _tooLate => tr('Đi bộ theo phố có thể lỡ chuyến; giữ ước tính đường thẳng.', 'Street walking may miss a departure; straight-line estimate kept.'),
-                  false => tr('Đi bộ vẽ theo đường thẳng.', 'Walking drawn as straight lines.'),
-                }}',
-                key: const Key('walk-note'),
-                style: t.textTheme.bodySmall?.copyWith(
-                  color: t.colorScheme.onSurfaceVariant,
-                ),
-              ),
             ],
           ),
         ],
@@ -305,10 +221,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
 
   List<Widget> _steps(BuildContext context) {
     final out = <Widget>[];
-    var clock = departAt;
-    for (final l in itinerary.legs) {
-      final start = clock;
-      clock = clock.add(Duration(seconds: l.seconds + l.waitSeconds));
+    for (final (l, start) in legTimes(itinerary, departAt)) {
       out.add(
         l.kind == LegKind.walk
             ? _walkStep(context, l, start)
@@ -317,7 +230,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
     }
     out.add(
       _Step(
-        time: fmtClock(clock),
+        time: fmtClock(itinerary.endAt(departAt)),
         color: destColor,
         icon: CupertinoIcons.location_solid,
         last: true,
@@ -354,69 +267,67 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
   );
 
   Widget _rideStep(BuildContext context, Leg l, DateTime start) {
-    final r = l.route!;
     final t = Theme.of(context);
-    final data = context.read<AppState>().data!;
-    void openStop(int pos) => Navigator.of(context).push(
-      CupertinoPageRoute(
-        builder: (_) => StopDetailScreen(stop: data.stops[r.stops[pos]]),
-      ),
+    // The same line in the downloaded city data, when it is there.
+    final known = context.read<AppState>().routeFor(l);
+    final towards = l.headsign.isEmpty ? l.lineName : l.headsign;
+    final badge = Row(
+      children: [
+        LineBadge.leg(l, large: true),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            towards.isEmpty ? '' : tr('Hướng $towards', 'Towards $towards'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (known != null)
+          const Icon(CupertinoIcons.chevron_right, size: 16, color: Ios.grey),
+      ],
     );
-    final towards = r.to.isEmpty ? r.title : r.to;
+    final every = l.headwaySeconds;
     return _Step(
       time: fmtClock(start),
-      color: modeColor(r),
-      icon: modeIcon(r.mode),
+      color: legColor(l),
+      icon: modeIcon(l.mode),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          InkWell(
-            onTap: () => openStop(l.fromPos),
-            child: Text(
-              l.fromName,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
+          Text(l.fromName, style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          InkWell(
-            onTap: () => Navigator.of(context).push(
-              CupertinoPageRoute(builder: (_) => RouteDetailScreen(route: r)),
-            ),
-            child: Row(
-              children: [
-                LineBadge(r, large: true),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    tr('Hướng $towards', 'Towards $towards'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+          known == null
+              ? badge
+              : InkWell(
+                  onTap: () => Navigator.of(context).push(
+                    CupertinoPageRoute(
+                      builder: (_) => RouteDetailScreen(route: known),
+                    ),
                   ),
+                  child: badge,
                 ),
-                const Icon(
-                  CupertinoIcons.chevron_right,
-                  size: 16,
-                  color: Ios.grey,
-                ),
-              ],
-            ),
-          ),
           const SizedBox(height: 6),
           Text(
-            tr(
-              'Chờ ~${fmtDuration(l.waitSeconds)} · ${l.stopCount} trạm · '
-                  '${fmtDuration(l.seconds)} · ~${fmtMoney(l.fare)}',
-              'Wait ~${fmtDuration(l.waitSeconds)} · ${l.stopCount} stops · '
-                  '${fmtDuration(l.seconds)} · ~${fmtMoney(l.fare)}',
-            ),
+            [
+              tr('${l.stopCount} trạm', '${l.stopCount} stops'),
+              fmtDuration(l.seconds),
+              if (every != null)
+                tr(
+                  '${fmtMinutes(every)} phút/chuyến',
+                  'every ${fmtMinutes(every)} min',
+                ),
+              if (l.agency.isNotEmpty) l.agency,
+            ].join(' · '),
             style: t.textTheme.bodySmall?.copyWith(
               color: t.colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 4),
-          InkWell(
-            onTap: () => openStop(l.toPos),
-            child: Text(tr('Xuống: ${l.toName}', 'Get off: ${l.toName}')),
+          Text(
+            tr(
+              'Xuống: ${l.toName}${l.arriveAt == null ? '' : ' · ${fmtClock(l.arriveAt!)}'}',
+              'Get off: ${l.toName}${l.arriveAt == null ? '' : ' · ${fmtClock(l.arriveAt!)}'}',
+            ),
           ),
         ],
       ),

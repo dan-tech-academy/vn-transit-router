@@ -1,12 +1,11 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoPageRoute;
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../data/transit_data.dart';
 import '../l10n.dart';
-import '../services/geocoder.dart';
+import '../services/transit_api.dart';
 import 'common.dart';
 import 'route_detail_screen.dart';
 
@@ -35,21 +34,11 @@ class StopDetailScreen extends StatelessWidget {
       body: Stack(
         children: [
           const MapStatusBar(),
-          FlutterMap(
-            options: MapOptions(
-              initialCameraFit: fitPoint(context, stop.geo, 0.5, 17),
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-              ),
-            ),
-            children: [
-              const OsmTileLayer(),
-              MarkerLayer(
-                markers: [
-                  pinMarker(stop.geo, color, CupertinoIcons.location_solid),
-                ],
-              ),
-            ],
+          GheeMap(
+            center: stop.geo,
+            zoom: 17,
+            padding: mapPadding(context, 0.5),
+            pins: [MapPin(stop.geo, color, CupertinoIcons.location_solid)],
           ),
           MapTopBar(
             title: Text(

@@ -3,12 +3,11 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-import 'package:flutter_map/flutter_map.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n.dart';
 import '../app_state.dart';
-import '../services/geocoder.dart';
+import '../services/transit_api.dart';
 import 'common.dart';
 
 class MapPickScreen extends StatefulWidget {
@@ -19,16 +18,17 @@ class MapPickScreen extends StatefulWidget {
 }
 
 class _MapPickScreenState extends State<MapPickScreen> {
-  final _map = MapController();
+  final _map = GheeMapController();
   bool _busy = false;
 
   Future<void> _confirm() async {
     final app = context.read<AppState>();
-    final g = geoOf(_map.camera.center);
+    final g = _map.center;
+    if (g == null) return;
     setState(() => _busy = true);
     Place? p;
     try {
-      p = await app.geocoder.reverse(g);
+      p = await app.api.reverse(g, lang: app.lang);
     } catch (_) {}
     p ??= Place(
       tr('Điểm đã chọn', 'Picked point'),
@@ -43,22 +43,16 @@ class _MapPickScreenState extends State<MapPickScreen> {
     final app = context.read<AppState>();
     final start =
         app.lastKnown ??
-        (app.recent.isNotEmpty ? app.recent.first.geo : AppState.defaultCenter);
+        (app.recent.isNotEmpty ? app.recent.first.geo : app.city.center);
     return Scaffold(
       appBar: AppBar(title: Text(tr('Chọn trên bản đồ', 'Pick on map'))),
       body: Stack(
         alignment: Alignment.center,
         children: [
-          FlutterMap(
-            mapController: _map,
-            options: MapOptions(
-              initialCenter: ll(start),
-              initialZoom: 15,
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-              ),
-            ),
-            children: const [OsmTileLayer(), OsmAttribution()],
+          GheeMap(
+            controller: _map,
+            center: start,
+            padding: const EdgeInsets.only(bottom: 90),
           ),
           const IgnorePointer(
             child: Padding(
