@@ -133,7 +133,15 @@ List<Leg>? withWalks(List<Leg> planned, List<Leg> walked, DateTime day) {
       continue;
     }
     var wait = p.waitSeconds;
-    if (p.route!.departuresOn(day) != null) {
+    if (p.route!.timedAt(
+      day,
+      Duration(
+        seconds:
+            (p.route!.headwayMin ??
+                RouterConfig.defaultHeadwayMin(p.route!.mode)) *
+            30,
+      ),
+    )) {
       wait += was - now;
       if (wait < 0) return null;
     }
@@ -207,11 +215,10 @@ class TransitRouter {
     final now = vn.hour * 3600 + vn.minute * 60 + vn.second;
     _timed = {};
     for (final r in data.routes) {
-      if (r.departuresOn(at) == null) continue;
+      if (!r.timedAt(at, Duration(seconds: waitSeconds(r)))) continue;
       _timed[r.index] = [
         for (final day in const [-1, 0, 1])
-          for (final m
-              in r.departuresOn(at.add(Duration(days: day))) ?? const <int>[])
+          for (final m in r.singlesOn(at.add(Duration(days: day))))
             day * 86400 + m * 60 - now,
       ];
     }

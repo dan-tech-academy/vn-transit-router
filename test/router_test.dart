@@ -187,6 +187,19 @@ void main() {
     expect(lone.inServiceAt(vn(5, 7, 5), wait: wait), isTrue);
     expect(lone.inServiceAt(vn(5, 7, 15), wait: wait), isFalse);
     expect(late.inServiceAt(vn(6, 0, 58), wait: wait), isFalse);
+    // A departure after midnight belongs to the day before.
+    final night = withHours('Mo 22:00,24:30');
+    expect(night.singlesOn(vn(5, 12)), [1320, 1470]);
+    expect(night.inServiceAt(vn(6, 0, 20)), isTrue);
+    expect(night.inServiceAt(vn(6, 0, 40)), isFalse);
+    expect(night.inServiceAt(vn(5, 0, 20)), isFalse);
+    expect(night.timedAt(vn(6, 0, 20), wait), isTrue);
+    // A day with a range and lone departures: timed outside the range.
+    final both = withHours('Mo-Fr 06:00-09:00,17:15');
+    expect(both.timedAt(vn(5, 7), wait), isFalse);
+    expect(both.timedAt(vn(5, 17), wait), isTrue);
+    expect(both.singlesOn(vn(5, 17)), [1035]);
+    expect(both.inServiceAt(vn(5, 17), rangesOnly: true), isFalse);
     expect(withHours('unknown').inServiceAt(vn(5, 3)), isTrue);
     expect(withHours('').inServiceAt(vn(5, 3)), isTrue);
   });
