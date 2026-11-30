@@ -199,7 +199,7 @@ class TransitRoute {
     const day = Duration(days: 1);
     return (singlesOn(t).isNotEmpty ||
             singlesOn(t.add(day)).isNotEmpty ||
-            singlesOn(t.subtract(day)).any((m) => m >= 1440)) &&
+            singlesOn(t.subtract(day)).isNotEmpty) &&
         !inServiceAt(t, wait: wait, rangesOnly: true);
   }
 

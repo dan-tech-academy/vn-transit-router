@@ -199,6 +199,8 @@ void main() {
     expect(over.timedAt(vn(10, 0, 30), wait), isFalse);
     expect(over.timedAt(vn(10, 6, 50), wait), isTrue);
     expect(over.timedAt(vn(9, 23, 0), wait), isFalse);
+    // Yesterday's last departure may still be on its way down the line.
+    expect(withHours('Fr 23:50').timedAt(vn(10, 0, 10), wait), isTrue);
     // A day with a range and lone departures: timed outside the range.
     final both = withHours('Mo-Fr 06:00-09:00,17:15');
     expect(both.timedAt(vn(5, 7), wait), isFalse);
