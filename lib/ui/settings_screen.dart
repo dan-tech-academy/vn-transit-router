@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../l10n.dart';
 import 'common.dart';
+import 'theme.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -12,49 +13,85 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final t = Theme.of(context);
-    Widget section(IconData icon, String title, List<Widget> children) =>
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Material(
-            color: t.colorScheme.surfaceContainerLow,
-            elevation: 1,
-            borderRadius: BorderRadius.circular(20),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: t.colorScheme.primaryContainer,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          icon,
-                          size: 18,
-                          color: t.colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        title,
-                        style: t.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ...children,
-                ],
+    // A grouped section as in iOS Settings: a small caption over a card.
+    Widget section(String title, List<Widget> children) => Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              title.toUpperCase(),
+              style: t.textTheme.labelMedium?.copyWith(
+                color: t.colorScheme.onSurfaceVariant,
               ),
             ),
           ),
-        );
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            decoration: BoxDecoration(
+              color: t.colorScheme.surface,
+              borderRadius: BorderRadius.circular(Corners.card),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
+        ],
+      ),
+    );
+    Widget segmented<T extends Object>(
+      Key key,
+      T value,
+      Map<T, String> options,
+      void Function(T) onChanged,
+    ) => Container(
+      key: key,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: t.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(Corners.small),
+      ),
+      child: Row(
+        children: [
+          for (final e in options.entries)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: e.key == value,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => onChanged(e.key),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: e.key != value
+                          ? Colors.transparent
+                          : t.brightness == Brightness.dark
+                          ? const Color(0xFF636366)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      e.value,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: e.key == value
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
     Widget note(String s) => Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Text(
@@ -76,47 +113,26 @@ class SettingsScreen extends StatelessWidget {
                   const BackButton(),
                   Text(
                     tr('Cài đặt', 'Settings'),
-                    style: t.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                    style: t.textTheme.headlineSmall,
                   ),
                 ],
               ),
               const SizedBox(height: 12),
-              section(Icons.palette_outlined, tr('Giao diện', 'Appearance'), [
-                SegmentedButton<ThemeMode>(
-                  key: const Key('theme'),
-                  segments: [
-                    ButtonSegment(
-                      value: ThemeMode.system,
-                      label: Text(tr('Hệ thống', 'System')),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.light,
-                      label: Text(tr('Sáng', 'Light')),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.dark,
-                      label: Text(tr('Tối', 'Dark')),
-                    ),
-                  ],
-                  selected: {app.themeMode},
-                  onSelectionChanged: (s) => app.setThemeMode(s.first),
-                ),
+              section(tr('Giao diện', 'Appearance'), [
+                segmented<ThemeMode>(const Key('theme'), app.themeMode, {
+                  ThemeMode.system: tr('Hệ thống', 'System'),
+                  ThemeMode.light: tr('Sáng', 'Light'),
+                  ThemeMode.dark: tr('Tối', 'Dark'),
+                }, app.setThemeMode),
               ]),
-              section(Icons.translate_rounded, tr('Ngôn ngữ', 'Language'), [
-                SegmentedButton<String>(
-                  key: const Key('lang'),
-                  segments: const [
-                    ButtonSegment(value: 'vi', label: Text('Tiếng Việt')),
-                    ButtonSegment(value: 'en', label: Text('English')),
-                  ],
-                  selected: {app.lang},
-                  onSelectionChanged: (s) => app.setLang(s.first),
-                ),
+              section(tr('Ngôn ngữ', 'Language'), [
+                segmented<String>(const Key('lang'), app.lang, const {
+                  'vi': 'Tiếng Việt',
+                  'en': 'English',
+                }, app.setLang),
               ]),
-              section(Icons.alt_route_rounded, tr('Tìm đường', 'Routing'), [
-                SwitchListTile(
+              section(tr('Tìm đường', 'Routing'), [
+                SwitchListTile.adaptive(
                   key: const Key('street-walking'),
                   contentPadding: EdgeInsets.zero,
                   title: Text(
@@ -127,36 +143,48 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 note(
                   tr(
-                    'Tự tải khi mở lộ trình. Cần mạng và gửi toạ độ hai đầu chặng đi bộ (có thể gồm vị trí của bạn) đến routing.openstreetmap.de. Khi tắt, bạn vẫn tải được cho từng lộ trình.',
-                    'Loads automatically when a trip is opened. Needs a connection and sends the walk end points (which may include your location) to routing.openstreetmap.de. When off, you can still load them per trip.',
+                    'Cần mạng. Gửi toạ độ chặng đi bộ (có thể gồm vị trí của bạn) đến routing.openstreetmap.de.',
+                    'Needs a connection. Sends walk end points (which may include your location) to routing.openstreetmap.de.',
                   ),
                 ),
               ]),
-              section(Icons.map_outlined, tr('Bản đồ offline', 'Offline map'), [
+              section(tr('Bản đồ offline', 'Offline map'), [
                 Text(
                   tr(
-                    'Vùng bản đồ bạn đã xem được lưu trên máy trong 30 ngày (dọn về khoảng 300 MB mỗi lần mở app) và hiện lại khi mất mạng.',
-                    'Map areas you have viewed are kept on this device for 30 days (trimmed to about 300 MB at app start) and shown again when offline.',
+                    'Vùng bản đồ đã xem được lưu 30 ngày.',
+                    'Map areas you have viewed are kept for 30 days.',
                   ),
                 ),
                 note(
                   tr(
-                    'Tìm đường giữa các trạm luôn chạy offline. OpenStreetMap không cho tải sẵn cả thành phố.',
-                    'Routing between stops always works offline. OpenStreetMap does not allow downloading whole cities.',
+                    'Tìm đường giữa các trạm chạy offline.',
+                    'Routing between stops works offline.',
                   ),
                 ),
               ]),
-              section(Icons.info_outline, tr('Dữ liệu', 'Data'), [
+              section(tr('Dữ liệu', 'Data'), [
                 Text(
                   tr(
-                    'Tuyến và trạm © OpenStreetMap contributors (ODbL). Giờ chạy bổ sung từ xe-buyt.com.',
-                    'Routes and stops © OpenStreetMap contributors (ODbL). Extra schedules from xe-buyt.com.',
+                    '© OpenStreetMap contributors (ODbL) · xe-buyt.com',
+                    '© OpenStreetMap contributors (ODbL) · xe-buyt.com',
                   ),
                 ),
                 note(
                   tr(
-                    'Vị trí xe và giờ đến thực tế chưa có vì chưa có nguồn dữ liệu công khai.',
-                    'Live vehicle positions and arrivals are unavailable: no open feed exists.',
+                    'Vị trí xe là ước tính theo lịch, không phải GPS.',
+                    'Vehicle positions are schedule estimates, not GPS.',
+                  ),
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    key: const Key('licenses'),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    onPressed: () => showLicensePage(
+                      context: context,
+                      applicationName: 'Ghee',
+                    ),
+                    child: Text(tr('Giấy phép', 'Licences')),
                   ),
                 ),
               ]),

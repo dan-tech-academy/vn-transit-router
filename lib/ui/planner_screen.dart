@@ -1,4 +1,9 @@
+import 'package:flutter/cupertino.dart'
+    show CupertinoDatePicker, CupertinoIcons, CupertinoPageRoute;
 import 'package:flutter/material.dart';
+
+import 'theme.dart';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -149,7 +154,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
   );
 
   Future<Place?> _choose(String title) => Navigator.of(context).push<Place>(
-    MaterialPageRoute(builder: (_) => PlaceSearchScreen(title: title)),
+    CupertinoPageRoute(builder: (_) => PlaceSearchScreen(title: title)),
   );
 
   Future<void> _pick(bool from) async {
@@ -198,14 +203,14 @@ class _PlannerScreenState extends State<PlannerScreen> {
           children: [
             ListTile(
               key: const Key('depart-now'),
-              leading: const Icon(Icons.bolt_rounded),
-              title: Text(tr('Đi ngay bây giờ', 'Leave now')),
+              leading: const Icon(CupertinoIcons.bolt_fill),
+              title: Text(tr('Đi ngay', 'Leave now')),
               onTap: () => Navigator.pop(context, 'now'),
             ),
             ListTile(
               key: const Key('depart-pick'),
-              leading: const Icon(Icons.schedule_rounded),
-              title: Text(tr('Chọn ngày giờ khởi hành', 'Pick date and time')),
+              leading: const Icon(CupertinoIcons.clock),
+              title: Text(tr('Chọn giờ', 'Pick a time')),
               onTap: () => Navigator.pop(context, 'pick'),
             ),
           ],
@@ -218,24 +223,47 @@ class _PlannerScreenState extends State<PlannerScreen> {
       _search();
       return;
     }
-    final d = await showDatePicker(
+    final today = DateTime(now.year, now.month, now.day);
+    var picked = base;
+    final ok = await showModalBottomSheet<bool>(
       context: context,
-      initialDate: base,
-      firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: now.add(const Duration(days: 60)),
-    );
-    if (d == null || !mounted) return;
-    final t = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(base),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                height: 200,
+                child: CupertinoDatePicker(
+                  key: const Key('depart-wheel'),
+                  use24hFormat: true,
+                  initialDateTime: base,
+                  minimumDate: today,
+                  maximumDate: now.add(const Duration(days: 60)),
+                  onDateTimeChanged: (v) => picked = v,
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  key: const Key('depart-done'),
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(tr('Xong', 'Done')),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
-    if (t == null || !mounted) return;
+    if (ok != true || !mounted) return;
+    final p = picked;
     setState(
-      () => _departAt = DateTime(d.year, d.month, d.day, t.hour, t.minute),
+      () => _departAt = DateTime(p.year, p.month, p.day, p.hour, p.minute),
     );
     _search();
   }
@@ -281,7 +309,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                             : modeColor(data.routes[s.routes.first]),
                         label: s.name,
                         onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
+                          CupertinoPageRoute(
                             builder: (_) => StopDetailScreen(stop: s),
                           ),
                         ),
@@ -289,7 +317,11 @@ class _PlannerScreenState extends State<PlannerScreen> {
                   if (app.from != null)
                     pinMarker(app.from!.geo, originColor, Icons.trip_origin),
                   if (app.to != null)
-                    pinMarker(app.to!.geo, destColor, Icons.location_on),
+                    pinMarker(
+                      app.to!.geo,
+                      destColor,
+                      CupertinoIcons.location_solid,
+                    ),
                 ],
               ),
             ],
@@ -338,7 +370,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
             padding: const EdgeInsets.only(right: 8),
             child: ActionChip(
               key: const Key('depart'),
-              avatar: const Icon(Icons.schedule_rounded, size: 18),
+              avatar: const Icon(CupertinoIcons.clock, size: 18),
               label: Text(
                 _departAt == null
                     ? tr('Đi ngay', 'Leave now')
@@ -373,30 +405,32 @@ class _PlannerScreenState extends State<PlannerScreen> {
     );
   }
 
-  Widget _endpointsCard(AppState app, ColorScheme scheme) => Material(
-    color: scheme.surface,
-    elevation: 4,
-    borderRadius: BorderRadius.circular(24),
+  Widget _endpointsCard(AppState app, ColorScheme scheme) => Container(
+    decoration: BoxDecoration(
+      color: scheme.surface,
+      borderRadius: BorderRadius.circular(Corners.card),
+      boxShadow: floatShadow,
+    ),
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
+      padding: const EdgeInsets.fromLTRB(16, 6, 2, 6),
       child: Row(
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: const Color(0xFFAFE632),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Text(
-              'G',
-              style: TextStyle(
-                color: Color(0xFF12422C),
-                fontSize: 24,
-                fontWeight: FontWeight.w900,
+          // Start and end marks joined by a short track, as in Apple Maps.
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(CupertinoIcons.circle_fill, size: 10, color: Ios.blue),
+              Container(
+                width: 2,
+                height: 22,
+                margin: const EdgeInsets.symmetric(vertical: 4),
+                decoration: BoxDecoration(
+                  color: scheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(1),
+                ),
               ),
-            ),
+              const Icon(CupertinoIcons.circle_fill, size: 10, color: Ios.red),
+            ],
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -408,7 +442,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                   () => _pick(true),
                   const Key('from'),
                 ),
-                Divider(height: 1, color: scheme.outlineVariant),
+                const SizedBox(height: 2),
                 _field(
                   app.to,
                   tr('Đi đâu?', 'Where to?'),
@@ -423,15 +457,15 @@ class _PlannerScreenState extends State<PlannerScreen> {
               IconButton(
                 key: const Key('settings'),
                 tooltip: tr('Cài đặt', 'Settings'),
-                icon: const Icon(Icons.settings_outlined),
+                icon: const Icon(CupertinoIcons.gear),
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                  CupertinoPageRoute(builder: (_) => const SettingsScreen()),
                 ),
               ),
               IconButton(
                 key: const Key('swap'),
                 tooltip: tr('Đổi chiều', 'Swap'),
-                icon: const Icon(Icons.swap_vert_rounded),
+                icon: const Icon(CupertinoIcons.arrow_up_arrow_down),
                 onPressed: app.swapEndpoints,
               ),
             ],
@@ -502,7 +536,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         ListTile(
-                          leading: const Icon(Icons.edit_outlined),
+                          leading: const Icon(CupertinoIcons.pencil),
                           title: Text(tr('Đổi địa điểm', 'Change place')),
                           onTap: () {
                             Navigator.pop(context);
@@ -510,7 +544,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                           },
                         ),
                         ListTile(
-                          leading: const Icon(Icons.delete_outline),
+                          leading: const Icon(CupertinoIcons.trash),
                           title: Text(tr('Xoá', 'Remove')),
                           onTap: () {
                             Navigator.pop(context);
@@ -534,7 +568,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
         children: [
           _shortcut(
             'fav-home',
-            Icons.home_rounded,
+            CupertinoIcons.house_fill,
             tr('Nhà', 'Home'),
             app.home,
             app.setHome,
@@ -542,7 +576,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
           const SizedBox(width: 8),
           _shortcut(
             'fav-work',
-            Icons.work_rounded,
+            CupertinoIcons.briefcase_fill,
             tr('Cơ quan', 'Work'),
             app.work,
             app.setWork,
@@ -562,13 +596,17 @@ class _PlannerScreenState extends State<PlannerScreen> {
             child: Card(
               color: t.colorScheme.surfaceContainer,
               child: ListTile(
-                leading: const Icon(Icons.bookmark_rounded),
+                leading: const Icon(CupertinoIcons.bookmark_fill),
                 title: Text(
                   '${AppState.placeName(a)} → ${AppState.placeName(b)}',
                 ),
                 trailing: IconButton(
                   tooltip: tr('Xoá', 'Remove'),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(
+                    CupertinoIcons.xmark,
+                    size: 16,
+                    color: Ios.grey,
+                  ),
                   onPressed: () => app.toggleTrip(a, b),
                 ),
                 onTap: () => _openTrip(a, b),
@@ -589,14 +627,18 @@ class _PlannerScreenState extends State<PlannerScreen> {
             child: Card(
               color: t.colorScheme.surfaceContainer,
               child: ListTile(
-                leading: const Icon(Icons.star_rounded),
+                leading: const Icon(CupertinoIcons.star_fill),
                 title: Text(p.name),
                 subtitle: p.subtitle.isEmpty
                     ? null
                     : Text(trStopSubtitle(p.subtitle)),
                 trailing: IconButton(
                   tooltip: tr('Xoá', 'Remove'),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(
+                    CupertinoIcons.xmark,
+                    size: 16,
+                    color: Ios.grey,
+                  ),
                   onPressed: () => app.toggleSaved(p),
                 ),
                 onTap: () => app.planWith(to: p),
@@ -613,9 +655,13 @@ class _PlannerScreenState extends State<PlannerScreen> {
           child: Card(
             color: t.colorScheme.surfaceContainer,
             child: ListTile(
-              leading: const Icon(Icons.bolt_rounded),
+              leading: const Icon(CupertinoIcons.bolt_fill),
               title: Text(label),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(
+                CupertinoIcons.chevron_right,
+                size: 16,
+                color: Ios.grey,
+              ),
               onTap: () => app.planWith(from: a, to: b),
             ),
           ),
@@ -623,12 +669,8 @@ class _PlannerScreenState extends State<PlannerScreen> {
       const SizedBox(height: 12),
       Text(
         tr(
-          'Dữ liệu ngoại tuyến: ${data.routes.length} chiều tuyến, '
-              '${data.stops.length} trạm từ OpenStreetMap (${data.generated}). '
-              'Thời gian và giá vé là ước tính, không phải lịch chạy thực tế.',
-          'Offline data: ${data.routes.length} route directions, '
-              '${data.stops.length} stops from OpenStreetMap (${data.generated}). '
-              'Times and fares are estimates, not real timetables.',
+          'Dữ liệu OpenStreetMap ${data.generated} · thời gian và giá vé là ước tính',
+          'OpenStreetMap data ${data.generated} · times and fares are estimates',
         ),
         style: t.textTheme.bodySmall?.copyWith(
           color: t.colorScheme.onSurfaceVariant,
@@ -659,7 +701,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
           key: const Key('clear'),
           visualDensity: VisualDensity.compact,
           tooltip: tr('Xoá tìm kiếm', 'Clear search'),
-          icon: const Icon(Icons.close_rounded),
+          icon: const Icon(CupertinoIcons.xmark, size: 16, color: Ios.grey),
           onPressed: () {
             setState(() => _results = null);
             app.clearPlan();
@@ -673,7 +715,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
               ? tr('Bỏ lưu lộ trình', 'Remove saved trip')
               : tr('Lưu lộ trình', 'Save trip'),
           icon: Icon(
-            tripSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+            tripSaved ? CupertinoIcons.bookmark_fill : CupertinoIcons.bookmark,
           ),
           onPressed: () => app.toggleTrip(from, to),
         ),
@@ -707,7 +749,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
               best: i == 0,
               departAt: _searchedAt,
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
+                CupertinoPageRoute(
                   builder: (_) => ItineraryScreen(
                     itinerary: it,
                     from: from,
@@ -755,7 +797,7 @@ class ItineraryCard extends StatelessWidget {
       if (chips.isNotEmpty) {
         chips.add(
           Icon(
-            Icons.chevron_right,
+            CupertinoIcons.chevron_right,
             size: 16,
             color: t.colorScheme.onSurfaceVariant,
           ),
@@ -782,134 +824,98 @@ class ItineraryCard extends StatelessWidget {
         chips.add(LineBadge(l.route!));
       }
     }
-    final lead = it.rides.isEmpty ? null : it.rides.first.route!;
-    final stub = lead == null ? walkColor : modeTint(lead.mode);
-    final paper = t.colorScheme.surfaceContainerLow;
-    // A ticket: coloured stub for the first line, perforated edge, details.
     return Material(
-      color: paper,
-      elevation: best ? 3 : 1,
-      borderRadius: BorderRadius.circular(20),
+      color: t.colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(Corners.card),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                width: 72,
-                color: stub,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 4, 14),
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      lead == null
-                          ? Icons.directions_walk_rounded
-                          : modeIcon(lead.mode),
-                      color: Colors.white,
-                      size: 26,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          fmtDuration(it.seconds),
+                          style: t.textTheme.titleLarge,
+                        ),
+                        const SizedBox(width: 8),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: Text(
+                            '${fmtClock(departAt)} – ${fmtClock(arrive)}',
+                            style: t.textTheme.bodyMedium?.copyWith(
+                              color: t.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        if (best)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: t.colorScheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              tr('Đề xuất', 'Best'),
+                              style: t.textTheme.labelSmall?.copyWith(
+                                color: t.colorScheme.onPrimaryContainer,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 2,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: chips,
+                    ),
+                    const SizedBox(height: 10),
                     Text(
-                      lead?.label ?? tr('Đi bộ', 'Walk'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
+                      [
+                        if (it.walkOnly)
+                          tr('Chỉ đi bộ', 'Walk only')
+                        else
+                          it.transfers == 0
+                              ? tr('Đi thẳng', 'Direct')
+                              : tr(
+                                  '${it.transfers} lần chuyển tuyến',
+                                  '${it.transfers} transfer${it.transfers > 1 ? 's' : ''}',
+                                ),
+                        tr(
+                          'Đi bộ ${fmtDistance(it.walkMetres)}',
+                          'Walk ${fmtDistance(it.walkMetres)}',
+                        ),
+                        if (it.fare > 0) '~${fmtMoney(it.fare)}',
+                      ].join(' · '),
+                      style: t.textTheme.bodySmall?.copyWith(
+                        color: t.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
               ),
-              CustomPaint(
-                size: const Size(8, double.infinity),
-                painter: Perforation(stub, paper),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 12, 14, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            fmtDuration(it.seconds),
-                            style: t.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 3),
-                            child: Text(
-                              '${fmtClock(departAt)} – ${fmtClock(arrive)}',
-                              style: t.textTheme.bodyMedium?.copyWith(
-                                color: t.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          const Spacer(),
-                          if (best)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: t.colorScheme.primaryContainer,
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                tr('Đề xuất', 'Best'),
-                                style: t.textTheme.labelSmall?.copyWith(
-                                  color: t.colorScheme.onPrimaryContainer,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 2,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: chips,
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        [
-                          if (it.walkOnly)
-                            tr('Chỉ đi bộ', 'Walk only')
-                          else
-                            it.transfers == 0
-                                ? tr('Đi thẳng', 'Direct')
-                                : tr(
-                                    '${it.transfers} lần chuyển tuyến',
-                                    '${it.transfers} transfer${it.transfers > 1 ? 's' : ''}',
-                                  ),
-                          tr(
-                            'Đi bộ ${fmtDistance(it.walkMetres)}',
-                            'Walk ${fmtDistance(it.walkMetres)}',
-                          ),
-                          if (it.fare > 0) '~${fmtMoney(it.fare)}',
-                        ].join(' · '),
-                        style: t.textTheme.bodySmall?.copyWith(
-                          color: t.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+            Icon(
+              CupertinoIcons.chevron_right,
+              size: 16,
+              color: t.colorScheme.outlineVariant,
+            ),
+            const SizedBox(width: 12),
+          ],
         ),
       ),
     );

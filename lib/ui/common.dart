@@ -1,3 +1,5 @@
+import 'theme.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -8,16 +10,16 @@ import '../data/transit_data.dart';
 import '../l10n.dart';
 import '../routing/router.dart';
 
-const walkColor = Color(0xFFB45309);
+const walkColor = Ios.orange;
 
 /// Walking colour for text and icons drawn on the app's own surfaces.
 Color walkInk(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
-    ? const Color(0xFFFBBF24)
-    : walkColor;
+    ? const Color(0xFFFF9F0A)
+    : const Color(0xFFC25E00);
 
-const originColor = Color(0xFF4D7C0F);
-const destColor = Color(0xFFDC2626);
+const originColor = Ios.green;
+const destColor = Ios.red;
 
 /// Persistent folder for viewed map tiles; set at startup.
 String? tileCacheDir;
@@ -32,15 +34,15 @@ Color modeColor(TransitRoute r) {
 
 /// One colour per kind of vehicle, whatever colour the line itself has.
 Color modeTint(TransitMode m) => switch (m) {
-  TransitMode.bus => const Color(0xFF4D7C0F),
-  TransitMode.metro => const Color(0xFF7C3AED),
-  TransitMode.ferry => const Color(0xFF0E7490),
+  TransitMode.bus => Ios.green,
+  TransitMode.metro => Ios.purple,
+  TransitMode.ferry => Ios.teal,
 };
 
 /// Readable text colour on [c]; some lines are tagged with very light colours.
-/// Dark green or white, whichever contrasts more with [c].
+/// Black or white, whichever contrasts more with [c].
 Color onColor(Color c) {
-  const dark = Color(0xFF12422C);
+  const dark = Color(0xFF1C1C1E);
   final l = c.computeLuminance() + 0.05;
   return l / (dark.computeLuminance() + 0.05) > 1.05 / l ? dark : Colors.white;
 }
@@ -97,7 +99,7 @@ class LineBadge extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: c,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(large ? 9 : 7),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -173,10 +175,15 @@ Marker dotMarker(
         child: Container(
           width: size,
           height: size,
-          decoration: BoxDecoration(
+          // A filled dot on a white disc, as on Apple Maps.
+          padding: EdgeInsets.all(size / 5),
+          decoration: const BoxDecoration(
             color: Colors.white,
             shape: BoxShape.circle,
-            border: Border.all(color: color, width: 3),
+            boxShadow: [BoxShadow(color: Color(0x40000000), blurRadius: 3)],
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
         ),
       ),
@@ -245,55 +252,66 @@ Widget mapSheet(
     minChildSize: min,
     maxChildSize: max,
     snap: true,
-    builder: (context, scroll) => Material(
-      color: t.colorScheme.surface,
-      elevation: 12,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      clipBehavior: Clip.antiAlias,
-      // The handle and the map credit stay put while the content scrolls.
-      child: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-        child: CustomScrollView(
-          controller: scroll,
-          slivers: [
-            PinnedHeaderSliver(
-              child: ColoredBox(
-                color: t.colorScheme.surface,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: t.colorScheme.outlineVariant,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          '© OpenStreetMap',
-                          style: t.textTheme.labelSmall?.copyWith(
-                            color: t.colorScheme.onSurfaceVariant,
+    builder: (context, scroll) => DecoratedBox(
+      decoration: const BoxDecoration(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(Corners.sheet),
+        ),
+        boxShadow: floatShadow,
+      ),
+      child: Material(
+        color: t.colorScheme.surface,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(Corners.sheet),
+        ),
+        clipBehavior: Clip.antiAlias,
+        // The handle and the map credit stay put while the content scrolls.
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.paddingOf(context).bottom,
+          ),
+          child: CustomScrollView(
+            controller: scroll,
+            slivers: [
+              PinnedHeaderSliver(
+                child: ColoredBox(
+                  color: t.colorScheme.surface,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: t.colorScheme.outlineVariant,
+                            borderRadius: BorderRadius.circular(3),
                           ),
                         ),
-                      ),
-                    ],
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            '© OpenStreetMap',
+                            style: t.textTheme.labelSmall?.copyWith(
+                              color: t.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              sliver: SliverList.list(children: children(context)),
-            ),
-          ],
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                sliver: SliverList.list(children: children(context)),
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -324,35 +342,17 @@ Widget pageStatusBar(BuildContext context, Widget child) {
   );
 }
 
-/// The torn edge between a ticket's stub and its body.
-class Perforation extends CustomPainter {
-  final Color stub;
-  final Color paper;
-  const Perforation(this.stub, this.paper);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, size.width / 2, size.height),
-      Paint()..color = stub,
-    );
-    final hole = Paint()..color = paper;
-    for (var y = 6.0; y < size.height; y += 12) {
-      canvas.drawCircle(Offset(size.width / 2, y), 4, hole);
-    }
-  }
-
-  @override
-  bool shouldRepaint(Perforation old) => old.stub != stub || old.paper != paper;
-}
-
-/// A ticket: stub in [color] showing [icon] and [label], then [child].
+/// A flat card: a rounded tile in [color] showing [icon] and [label], then
+/// [child].
 class StubCard extends StatelessWidget {
   final Color color;
   final IconData icon;
   final String? label;
   final Widget child;
   final VoidCallback? onTap;
+
+  /// Whether the card sits on the page background rather than on a sheet.
+  final bool onPage;
   const StubCard({
     super.key,
     required this.color,
@@ -360,64 +360,55 @@ class StubCard extends StatelessWidget {
     this.label,
     required this.child,
     this.onTap,
+    this.onPage = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final paper = Theme.of(context).colorScheme.surfaceContainerLow;
+    final on = onColor(color);
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: paper,
-        elevation: 1,
-        borderRadius: BorderRadius.circular(20),
+        color: onPage ? scheme.surface : scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(Corners.card),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: IntrinsicHeight(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Container(
-                  width: 72,
-                  color: color,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  width: 52,
+                  height: 52,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        icon,
-                        color: Colors.white,
-                        size: label == null ? 26 : 22,
-                      ),
-                      if (label != null) ...[
-                        const SizedBox(height: 4),
+                      Icon(icon, color: on, size: label == null ? 26 : 20),
+                      if (label != null)
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
                             label!,
                             maxLines: 1,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 16,
+                            style: TextStyle(
+                              color: on,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
                             ),
                           ),
                         ),
-                      ],
                     ],
                   ),
                 ),
-                CustomPaint(
-                  size: const Size(8, double.infinity),
-                  painter: Perforation(color, paper),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 12, 12, 12),
-                    child: child,
-                  ),
-                ),
+                const SizedBox(width: 12),
+                Expanded(child: child),
               ],
             ),
           ),
@@ -445,10 +436,12 @@ class MapTopBar extends StatelessWidget {
       alignment: Alignment.topCenter,
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Material(
-          color: Theme.of(context).colorScheme.surface,
-          elevation: 4,
-          borderRadius: BorderRadius.circular(28),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(Corners.card),
+            boxShadow: floatShadow,
+          ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Row(

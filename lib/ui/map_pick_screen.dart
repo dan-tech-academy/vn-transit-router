@@ -1,4 +1,8 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+
+import 'theme.dart';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:provider/provider.dart';
 
@@ -60,9 +64,9 @@ class _MapPickScreenState extends State<MapPickScreen> {
             child: Padding(
               padding: EdgeInsets.only(bottom: 44),
               child: Icon(
-                Icons.location_on,
+                CupertinoIcons.location_solid,
                 size: 48,
-                color: Color(0xFFDC2626),
+                color: Ios.red,
               ),
             ),
           ),
@@ -80,7 +84,7 @@ class _MapPickScreenState extends State<MapPickScreen> {
                         height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.check),
+                    : const Icon(CupertinoIcons.checkmark),
                 label: Text(tr('Chọn vị trí này', 'Use this location')),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(52),

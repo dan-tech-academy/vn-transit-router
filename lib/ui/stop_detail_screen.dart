@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoPageRoute;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:provider/provider.dart';
@@ -44,7 +45,9 @@ class StopDetailScreen extends StatelessWidget {
             children: [
               const OsmTileLayer(),
               MarkerLayer(
-                markers: [pinMarker(stop.geo, color, Icons.location_on)],
+                markers: [
+                  pinMarker(stop.geo, color, CupertinoIcons.location_solid),
+                ],
               ),
             ],
           ),
@@ -64,7 +67,7 @@ class StopDetailScreen extends StatelessWidget {
                     ? tr('Bỏ lưu', 'Remove from saved')
                     : tr('Lưu địa điểm', 'Save place'),
                 icon: Icon(
-                  saved ? Icons.star_rounded : Icons.star_border_rounded,
+                  saved ? CupertinoIcons.star_fill : CupertinoIcons.star,
                 ),
                 onPressed: () => app.toggleSaved(place),
               ),
@@ -80,17 +83,17 @@ class StopDetailScreen extends StatelessWidget {
               Text(
                 stop.displayName,
                 style: t.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               Text(
                 [
                   if (cities.isNotEmpty) cities,
                   tr(
-                    '${routes.length} chiều tuyến đi qua trạm này',
+                    '${routes.length} chiều tuyến',
                     routes.length == 1
-                        ? '1 route direction serves this stop'
-                        : '${routes.length} route directions serve this stop',
+                        ? '1 route direction'
+                        : '${routes.length} route directions',
                   ),
                 ].join(' · '),
                 style: t.textTheme.bodySmall?.copyWith(
@@ -112,7 +115,7 @@ class StopDetailScreen extends StatelessWidget {
                   Expanded(
                     child: FilledButton.tonalIcon(
                       key: const Key('to-here'),
-                      icon: const Icon(Icons.location_on, size: 18),
+                      icon: const Icon(CupertinoIcons.location_solid, size: 18),
                       label: Text(tr('Đến đây', 'To here')),
                       onPressed: () => plan(to: place),
                     ),
@@ -126,7 +129,7 @@ class StopDetailScreen extends StatelessWidget {
                   icon: modeIcon(r.mode),
                   label: r.label,
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
+                    CupertinoPageRoute(
                       builder: (_) => RouteDetailScreen(route: r),
                     ),
                   ),
@@ -164,18 +167,6 @@ class StopDetailScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  tr(
-                    'Giờ xe đến thực tế chưa có: các đơn vị vận hành chưa mở nguồn dữ liệu vị trí xe công khai.',
-                    'Live arrival times are not available: operators do not publish an open vehicle-position feed.',
-                  ),
-                  style: t.textTheme.bodySmall?.copyWith(
-                    color: t.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
             ],
           ),
         ],

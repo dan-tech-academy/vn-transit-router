@@ -1,4 +1,8 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoPageRoute;
 import 'package:flutter/material.dart';
+
+import 'theme.dart';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -144,7 +148,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
         dotMarker(l.path.last, modeColor(l.route!)),
       ],
       pinMarker(from.geo, originColor, Icons.trip_origin),
-      pinMarker(to.geo, destColor, Icons.location_on),
+      pinMarker(to.geo, destColor, CupertinoIcons.location_solid),
     ];
     final size = MediaQuery.sizeOf(context);
     return Scaffold(
@@ -178,10 +182,12 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: Material(
-                color: t.colorScheme.surface,
-                elevation: 4,
-                borderRadius: BorderRadius.circular(28),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: t.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(Corners.card),
+                  boxShadow: floatShadow,
+                ),
                 child: Row(
                   children: [
                     const BackButton(),
@@ -198,7 +204,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                     IconButton(
                       key: const Key('share'),
                       tooltip: tr('Chia sẻ', 'Share'),
-                      icon: const Icon(Icons.share_rounded),
+                      icon: const Icon(CupertinoIcons.share),
                       onPressed: () => SharePlus.instance.share(
                         ShareParams(
                           text: itineraryShareText(it, from, to, departAt),
@@ -222,7 +228,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                   Text(
                     fmtDuration(it.seconds),
                     style: t.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -267,8 +273,8 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                     icon: const Icon(Icons.directions_walk_rounded, size: 18),
                     label: Text(
                       tr(
-                        'Tải đường đi bộ theo phố (cần mạng)',
-                        'Load street walking paths (online)',
+                        'Đi bộ theo phố (cần mạng)',
+                        'Street walking (online)',
                       ),
                     ),
                     onPressed: () {
@@ -278,12 +284,12 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                   ),
                 ),
               Text(
-                '${tr('Thời gian và giá vé là ước tính từ quãng đường và tần suất tuyến, không phải lịch chạy thực tế.', 'Times and fares are estimated from distance and line frequency, not real timetables.')} '
+                '${tr('Thời gian và giá vé là ước tính.', 'Times and fares are estimates.')} '
                 '${switch (_streets) {
-                  null => tr('Đang tải đường đi bộ theo phố...', 'Loading street walking paths...'),
-                  true => tr('Đường đi bộ theo phố từ OSRM (routing.openstreetmap.de).', 'Street walking paths from OSRM (routing.openstreetmap.de).'),
-                  false when _tooLate => tr('Đi bộ theo phố lâu hơn ước tính nên có thể lỡ chuyến xe chạy theo giờ cố định; lộ trình giữ ước tính đường thẳng.', 'Walking along streets takes longer than estimated and may miss a fixed departure; the straight-line estimate is kept.'),
-                  false => tr('Đường đi bộ vẽ theo đường thẳng.', 'Walking is drawn as straight lines.'),
+                  null => tr('Đang tải đường đi bộ...', 'Loading walking paths...'),
+                  true => tr('Đi bộ theo phố: OSRM.', 'Street walking: OSRM.'),
+                  false when _tooLate => tr('Đi bộ theo phố có thể lỡ chuyến; giữ ước tính đường thẳng.', 'Street walking may miss a departure; straight-line estimate kept.'),
+                  false => tr('Đi bộ vẽ theo đường thẳng.', 'Walking drawn as straight lines.'),
                 }}',
                 key: const Key('walk-note'),
                 style: t.textTheme.bodySmall?.copyWith(
@@ -312,8 +318,8 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
     out.add(
       _Step(
         time: fmtClock(clock),
-        color: const Color(0xFFDC2626),
-        icon: Icons.location_on,
+        color: destColor,
+        icon: CupertinoIcons.location_solid,
         last: true,
         child: Text(
           AppState.placeName(to),
@@ -339,8 +345,8 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
         const SizedBox(height: 4),
         Text(
           tr(
-            'Đi bộ ${fmtDistance(l.metres)} (khoảng ${fmtDuration(l.seconds)}) đến ${_name(l.toName)}',
-            'Walk ${fmtDistance(l.metres)} (about ${fmtDuration(l.seconds)}) to ${_name(l.toName)}',
+            'Đi bộ ${fmtDistance(l.metres)} · ${fmtDuration(l.seconds)}',
+            'Walk ${fmtDistance(l.metres)} · ${fmtDuration(l.seconds)}',
           ),
         ),
       ],
@@ -352,7 +358,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
     final t = Theme.of(context);
     final data = context.read<AppState>().data!;
     void openStop(int pos) => Navigator.of(context).push(
-      MaterialPageRoute(
+      CupertinoPageRoute(
         builder: (_) => StopDetailScreen(stop: data.stops[r.stops[pos]]),
       ),
     );
@@ -374,7 +380,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
           const SizedBox(height: 6),
           InkWell(
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => RouteDetailScreen(route: r)),
+              CupertinoPageRoute(builder: (_) => RouteDetailScreen(route: r)),
             ),
             child: Row(
               children: [
@@ -382,25 +388,26 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    tr(
-                      '${r.modeLabel} hướng $towards',
-                      '${r.modeLabel} towards $towards',
-                    ),
+                    tr('Hướng $towards', 'Towards $towards'),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                const Icon(Icons.chevron_right, size: 18),
+                const Icon(
+                  CupertinoIcons.chevron_right,
+                  size: 16,
+                  color: Ios.grey,
+                ),
               ],
             ),
           ),
           const SizedBox(height: 6),
           Text(
             tr(
-              'Chờ khoảng ${fmtDuration(l.waitSeconds)} · đi ${l.stopCount} trạm '
-                  '(${fmtDistance(l.metres)}, ${fmtDuration(l.seconds)}) · vé ~${fmtMoney(l.fare)}',
-              'Wait about ${fmtDuration(l.waitSeconds)} · ride ${l.stopCount} stops '
-                  '(${fmtDistance(l.metres)}, ${fmtDuration(l.seconds)}) · fare ~${fmtMoney(l.fare)}',
+              'Chờ ~${fmtDuration(l.waitSeconds)} · ${l.stopCount} trạm · '
+                  '${fmtDuration(l.seconds)} · ~${fmtMoney(l.fare)}',
+              'Wait ~${fmtDuration(l.waitSeconds)} · ${l.stopCount} stops · '
+                  '${fmtDuration(l.seconds)} · ~${fmtMoney(l.fare)}',
             ),
             style: t.textTheme.bodySmall?.copyWith(
               color: t.colorScheme.onSurfaceVariant,
@@ -409,7 +416,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
           const SizedBox(height: 4),
           InkWell(
             onTap: () => openStop(l.toPos),
-            child: Text(tr('Xuống tại ${l.toName}', 'Get off at ${l.toName}')),
+            child: Text(tr('Xuống: ${l.toName}', 'Get off: ${l.toName}')),
           ),
         ],
       ),
@@ -458,12 +465,12 @@ class _Step extends StatelessWidget {
                 width: 28,
                 height: 28,
                 decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                child: Icon(icon, size: 17, color: Colors.white),
+                child: Icon(icon, size: 17, color: onColor(color)),
               ),
               if (!last)
                 Expanded(
                   child: Container(
-                    width: dashed ? 2 : 5,
+                    width: dashed ? 2 : 4,
                     margin: const EdgeInsets.symmetric(vertical: 2),
                     decoration: BoxDecoration(
                       color: color.withValues(alpha: dashed ? 0.45 : 1),

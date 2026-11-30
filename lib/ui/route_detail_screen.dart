@@ -1,6 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoPageRoute;
 import 'package:flutter/material.dart';
+
+import 'theme.dart';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:provider/provider.dart';
 
@@ -62,22 +66,22 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
     if (vehicles.isNotEmpty) {
       final n = vehicles.length;
       return tr(
-        '$n xe đang chạy · vị trí ước tính theo lịch, không phải GPS',
-        '$n ${n == 1 ? 'vehicle' : 'vehicles'} running · positions estimated from the schedule, not GPS',
+        '$n xe đang chạy · ước tính, không phải GPS',
+        '$n ${n == 1 ? 'vehicle' : 'vehicles'} running · estimated, not GPS',
       );
     }
     final next = nextDeparture(_route, now);
     if (next == null) {
       return tr(
-        'Theo lịch, hiện không có xe đang chạy',
-        'No vehicle is running now, by the schedule',
+        'Hiện không có xe chạy (theo lịch)',
+        'No vehicle running (by schedule)',
       );
     }
     final at =
         '${(next ~/ 60).toString().padLeft(2, '0')}:${(next % 60).toString().padLeft(2, '0')}';
     return tr(
-      'Theo lịch, chuyến kế xuất bến lúc $at',
-      'By the schedule, the next one leaves at $at',
+      'Chuyến kế: $at (theo lịch)',
+      'Next departure: $at (by schedule)',
     );
   }
 
@@ -121,7 +125,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: t.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(Corners.small),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -174,9 +178,8 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
                         decoration: BoxDecoration(
                           color: color,
                           shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
                           boxShadow: const [
-                            BoxShadow(color: Colors.black38, blurRadius: 3),
+                            BoxShadow(color: Color(0x40000000), blurRadius: 4),
                           ],
                         ),
                         child: Icon(
@@ -200,9 +203,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
                     r.modeLabel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: t.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: t.textTheme.titleSmall,
                   ),
                 ),
               ],
@@ -212,7 +213,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
                 IconButton(
                   key: const Key('switch-direction'),
                   tooltip: tr('Đổi chiều', 'Switch direction'),
-                  icon: const Icon(Icons.swap_horiz_rounded),
+                  icon: const Icon(CupertinoIcons.arrow_right_arrow_left),
                   onPressed: _switchDirection,
                 ),
                 const SizedBox(width: 4),
@@ -229,7 +230,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
               Text(
                 r.title,
                 style: t.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 10),
@@ -238,23 +239,23 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
                 runSpacing: 6,
                 children: [
                   fact(
-                    Icons.pin_drop_outlined,
+                    CupertinoIcons.map_pin_ellipse,
                     tr('${r.stops.length} trạm', '${r.stops.length} stops'),
                   ),
-                  fact(Icons.straighten_rounded, fmtDistance(r.dist.last)),
                   fact(
-                    Icons.timelapse_rounded,
+                    CupertinoIcons.arrow_left_right,
+                    fmtDistance(r.dist.last),
+                  ),
+                  fact(
+                    CupertinoIcons.timer,
                     r.headwayMin != null
                         ? tr('$headway phút/chuyến', 'every $headway min')
-                        : tr(
-                            '~$headway phút/chuyến (giả định)',
-                            '~every $headway min (assumed)',
-                          ),
+                        : tr('~$headway phút/chuyến', '~every $headway min'),
                   ),
                   if (r.openingHours.isNotEmpty)
-                    fact(Icons.schedule_rounded, r.openingHours),
+                    fact(CupertinoIcons.clock, r.openingHours),
                   if (r.charge.isNotEmpty)
-                    fact(Icons.confirmation_number_outlined, r.charge),
+                    fact(CupertinoIcons.ticket, r.charge),
                 ],
               ),
               if (r.operator.isNotEmpty || r.scheduleSource.isNotEmpty) ...[
@@ -276,7 +277,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(Corners.small),
                   ),
                   child: Row(
                     children: [
@@ -325,7 +326,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
     final end = first || last;
     final picked = i == _selected;
     Widget rail(bool show) => Expanded(
-      child: Container(width: 5, color: show ? color : Colors.transparent),
+      child: Container(width: 4, color: show ? color : Colors.transparent),
     );
     return InkWell(
       borderRadius: BorderRadius.circular(12),
@@ -354,11 +355,19 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
                   Container(
                     width: end || picked ? 18 : 12,
                     height: end || picked ? 18 : 12,
+                    padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(
-                      color: picked ? color : t.colorScheme.surface,
+                      color: color,
                       shape: BoxShape.circle,
-                      border: Border.all(color: color, width: 3),
                     ),
+                    child: picked
+                        ? null
+                        : DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: t.colorScheme.surface,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
                   ),
                 ],
               ),
@@ -375,7 +384,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
                       s.displayName,
                       style: t.textTheme.bodyMedium?.copyWith(
                         fontWeight: end || picked
-                            ? FontWeight.w800
+                            ? FontWeight.w700
                             : FontWeight.w500,
                       ),
                     ),
@@ -387,8 +396,8 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
                                 'Vehicle due now (estimate)',
                               )
                             : tr(
-                                'Xe tới sau ~${(due / 60).round()} phút (ước tính)',
-                                'Vehicle in ~${(due / 60).round()} min (estimate)',
+                                'Xe tới ~${(due / 60).round()} phút (ước tính)',
+                                'Vehicle ~${(due / 60).round()} min (estimate)',
                               ),
                         style: t.textTheme.bodySmall?.copyWith(
                           fontWeight: FontWeight.w700,
@@ -418,9 +427,9 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
                 key: Key('stop-info-$i'),
                 tooltip: tr('Chi tiết trạm', 'Stop details'),
                 visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.info_outline, size: 20),
+                icon: const Icon(CupertinoIcons.info_circle, size: 20),
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => StopDetailScreen(stop: s)),
+                  CupertinoPageRoute(builder: (_) => StopDetailScreen(stop: s)),
                 ),
               ),
             ),
