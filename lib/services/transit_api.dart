@@ -81,7 +81,8 @@ class TransitApi {
   static Map<String, double> _point(Geo g) => {'lat': g.lat, 'lon': g.lon};
 
   /// Up to four itineraries, as ranked by the provider. [departAt] defaults
-  /// to now. With [metroOnly], rail is preferred but not guaranteed.
+  /// to now. With [metroOnly], itineraries that ride anything but rail are
+  /// left out.
   Future<List<Itinerary>> plan(
     Place from,
     Place to, {
@@ -105,13 +106,17 @@ class TransitApi {
     final seen = <String>{};
     for (final r in (j['routes'] as List? ?? const [])) {
       final it = parseRoute(r as Map<String, dynamic>, from.name, to.name);
-      if (it != null && seen.add(it.signature)) out.add(it);
+      if (it == null) continue;
+      if (metroOnly && it.rides.any((l) => l.mode != TransitMode.metro)) {
+        continue;
+      }
+      if (seen.add(it.signature)) out.add(it);
     }
     return out;
   }
 
-  /// Place suggestions for [input]. Calls that share a [session] and end
-  /// with one [locate] are billed as a single request.
+  /// Place suggestions for [input]. [session] ties the calls of one search
+  /// to the [locate] that ends it, as Google's session pricing expects.
   Future<List<Suggestion>> suggest(
     String input, {
     required String session,
@@ -252,8 +257,10 @@ Itinerary? parseRoute(Map<String, dynamic> r, String fromName, String toName) {
       final to = stops['arrivalStop']?['name'] as String? ?? '';
       endWalk(from);
       final tl = t['transitLine'] as Map<String, dynamic>? ?? const {};
-      final depart = DateTime.tryParse(stops['departureTime'] as String? ?? '');
-      final arrive = DateTime.tryParse(stops['arrivalTime'] as String? ?? '');
+      final depart = DateTime.tryParse(stops['departureTime'] as String? ?? '')
+          ?.toLocal();
+      final arrive = DateTime.tryParse(stops['arrivalTime'] as String? ?? '')
+          ?.toLocal();
       final headway = _seconds(t['headway']);
       legs.add(
         Leg.ride(

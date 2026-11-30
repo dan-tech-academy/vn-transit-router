@@ -154,14 +154,15 @@ void main() {
       (ride.stopCount, ride.seconds, ride.headwaySeconds),
       (13, 1800, 600),
     );
-    expect(ride.departAt, DateTime.utc(2026, 12, 1, 1, 5));
+    expect(ride.departAt, DateTime.utc(2026, 12, 1, 1, 5).toLocal());
+    expect(ride.departAt!.isUtc, isFalse);
     expect(ride.path, hasLength(3));
     expect((it.fare, it.fareCurrency), (13000, 'VND'));
     expect((it.transfers, it.walkMetres, it.walkOnly), (0, 700, false));
     // Leave in time to walk to the first ride; arrive after the last walk.
     final asked = DateTime.utc(2026, 12, 1, 1);
-    expect(it.startAt(asked), DateTime.utc(2026, 12, 1, 1, 2, 30));
-    expect(it.endAt(asked), DateTime.utc(2026, 12, 1, 1, 42));
+    expect(it.startAt(asked).toUtc(), DateTime.utc(2026, 12, 1, 1, 2, 30));
+    expect(it.endAt(asked).toUtc(), DateTime.utc(2026, 12, 1, 1, 42));
   });
 
   test('a walking route and an empty route', () {
@@ -219,7 +220,39 @@ void main() {
       'lang': 'en',
     });
     expect(found, hasLength(2));
+    // A bus ride is left out when only metro is wanted.
+    expect(found.first.rides.single.mode, TransitMode.metro);
     expect(found.first.legs.first.fromName, 'Chợ Bến Thành');
+  });
+
+  test('metro only leaves out itineraries with a bus ride', () async {
+    final bus =
+        jsonDecode(jsonEncode(_response['routes']![0])) as Map<String, dynamic>;
+    bus['legs'][0]['steps'][2]['transitDetails']['transitLine'] = {
+      'nameShort': '19',
+      'vehicle': {'type': 'BUS'},
+    };
+    final api = TransitApi(
+      baseUrl: 'https://api.test',
+      client: MockClient(
+        (_) async => http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'routes': [bus, ..._response['routes']!],
+            }),
+          ),
+          200,
+        ),
+      ),
+    );
+    final all = await api.plan(_from, _to);
+    expect(all.map((i) => i.rides.map((l) => l.label).join()), [
+      '19',
+      'M1',
+      '',
+    ]);
+    final rail = await api.plan(_from, _to, metroOnly: true);
+    expect(rail.map((i) => i.rides.map((l) => l.label).join()), ['M1', '']);
   });
 
   test('leaving now sends no time; errors carry the status', () async {
