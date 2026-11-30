@@ -265,6 +265,15 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
                 subtitle: p.subtitle.isEmpty ? null : Text(p.subtitle),
                 onTap: () => _locate(p),
               ),
+            if (_online.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Text(
+                  'Google Maps',
+                  key: const Key('places-attribution'),
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.all(16),
