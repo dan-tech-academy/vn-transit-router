@@ -228,8 +228,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
     final ok = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -260,7 +261,10 @@ class _PlannerScreenState extends State<PlannerScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    setState(() => _departAt = picked);
+    final p = picked;
+    setState(
+      () => _departAt = DateTime(p.year, p.month, p.day, p.hour, p.minute),
+    );
     _search();
   }
 
