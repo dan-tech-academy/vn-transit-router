@@ -154,7 +154,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          mapStatusBar,
+          const MapStatusBar(),
           FlutterMap(
             options: MapOptions(
               initialCameraFit: samePoint

@@ -318,28 +318,83 @@ Widget mapSheet(
   );
 }
 
-/// Map tiles stay light in the dark theme, so status icons must stay dark.
-const mapStatusBar = AnnotatedRegion<SystemUiOverlayStyle>(
-  value: SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.dark,
-    statusBarBrightness: Brightness.light,
-  ),
-  child: SizedBox.expand(),
-);
-
-/// Status icons that contrast with the page background, for screens without
-/// an app bar.
-Widget pageStatusBar(BuildContext context, Widget child) {
+SystemUiOverlayStyle _systemBars(BuildContext context, {required bool map}) {
   final dark = Theme.of(context).brightness == Brightness.dark;
-  return AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-      statusBarBrightness: dark ? Brightness.dark : Brightness.light,
-    ),
-    child: child,
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    // Map tiles stay light in the dark theme, so status icons stay dark there.
+    statusBarIconBrightness: dark && !map ? Brightness.light : Brightness.dark,
+    statusBarBrightness: dark && !map ? Brightness.dark : Brightness.light,
+    // The app draws behind the navigation bar itself.
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarContrastEnforced: false,
+    systemNavigationBarIconBrightness: dark
+        ? Brightness.light
+        : Brightness.dark,
   );
+}
+
+/// System bar colours for a screen with a full-screen map under a sheet.
+class MapStatusBar extends StatelessWidget {
+  const MapStatusBar({super.key});
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: _systemBars(context, map: true),
+    child: const SizedBox.expand(),
+  );
+}
+
+/// System bar colours that contrast with the page background, for screens
+/// without an app bar.
+Widget pageStatusBar(BuildContext context, Widget child) =>
+    AnnotatedRegion<SystemUiOverlayStyle>(
+      value: _systemBars(context, map: false),
+      child: child,
+    );
+
+/// A tappable area that shows a ring while it has keyboard focus.
+class FocusRing extends StatefulWidget {
+  const FocusRing({
+    super.key,
+    required this.onTap,
+    required this.child,
+    this.radius = Corners.small,
+  });
+
+  final VoidCallback onTap;
+  final Widget child;
+  final double radius;
+
+  @override
+  State<FocusRing> createState() => _FocusRingState();
+}
+
+class _FocusRingState extends State<FocusRing> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(widget.radius);
+    return InkWell(
+      borderRadius: radius,
+      onTap: widget.onTap,
+      onFocusChange: (f) => setState(() => _focused = f),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: _focused
+              ? Border.all(
+                  color: Theme.of(context).colorScheme.primary,
+                  width: 2,
+                )
+              : null,
+        ),
+        child: widget.child,
+      ),
+    );
+  }
 }
 
 /// A flat card: a rounded tile in [color] showing [icon] and [label], then
