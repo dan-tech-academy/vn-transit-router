@@ -87,8 +87,18 @@ ThemeData appTheme(Brightness b) {
     cupertinoOverrideTheme: CupertinoThemeData(
       brightness: b,
       primaryColor: accent,
-      textTheme: const CupertinoTextThemeData(
-        textStyle: TextStyle(fontFamily: fontFamily),
+      textTheme: CupertinoTextThemeData(
+        textStyle: const TextStyle(fontFamily: fontFamily),
+        dateTimePickerTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 20,
+          color: label,
+        ),
+        pickerTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 20,
+          color: label,
+        ),
       ),
     ),
     textTheme: text.copyWith(
