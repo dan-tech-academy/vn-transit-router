@@ -175,6 +175,18 @@ class SettingsScreen extends StatelessWidget {
                     'Vehicle positions are schedule estimates, not GPS.',
                   ),
                 ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    key: const Key('licenses'),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    onPressed: () => showLicensePage(
+                      context: context,
+                      applicationName: 'Ghee',
+                    ),
+                    child: Text(tr('Giấy phép', 'Licences')),
+                  ),
+                ),
               ]),
             ],
           ),
