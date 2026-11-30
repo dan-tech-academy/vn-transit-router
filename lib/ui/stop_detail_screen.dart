@@ -34,7 +34,7 @@ class StopDetailScreen extends StatelessWidget {
     return Scaffold(
       body: Stack(
         children: [
-          mapStatusBar,
+          const MapStatusBar(),
           FlutterMap(
             options: MapOptions(
               initialCameraFit: fitPoint(context, stop.geo, 0.5, 17),

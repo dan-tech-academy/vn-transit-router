@@ -61,8 +61,8 @@ class SettingsScreen extends StatelessWidget {
               child: Semantics(
                 button: true,
                 selected: e.key == value,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
+                child: FocusRing(
+                  radius: 8,
                   onTap: () => onChanged(e.key),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),

@@ -58,7 +58,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
       body: Stack(
         alignment: Alignment.center,
         children: [
-          mapStatusBar,
+          const MapStatusBar(),
           FlutterMap(
             mapController: _map,
             options: MapOptions(
@@ -121,9 +121,10 @@ class _NearbyScreenState extends State<NearbyScreen> {
           ),
           mapSheet(
             context,
+            // Stays below the map centre mark.
             initial: 0.4,
             min: 0.14,
-            max: 0.85,
+            max: 0.45,
             children: (context) => [
               Text(
                 tr('${near.length} trạm', '${near.length} stops'),

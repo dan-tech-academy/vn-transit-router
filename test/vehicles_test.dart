@@ -88,6 +88,10 @@ void main() {
     expect(nextDeparture(r, _at(4, 0)), 300);
     expect(nextDeparture(r, _at(8, 1)), 490);
     expect(nextDeparture(r, _at(21, 30)), isNull);
+    // Today's first run comes before the last one of yesterday's day.
+    final night = _route('Mo-Su 00:30,25:00');
+    expect(nextDeparture(night, _at(0, 10)), 30);
+    expect(nextDeparture(night, _at(0, 40)), 60);
   });
 
   test('fixed departures and runs past midnight are followed', () {

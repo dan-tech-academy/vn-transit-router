@@ -139,7 +139,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          mapStatusBar,
+          const MapStatusBar(),
           FlutterMap(
             mapController: _map,
             options: MapOptions(

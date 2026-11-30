@@ -103,7 +103,11 @@ class TransitRoute {
   /// midnight belongs to the day it starts on; a lone departure time is
   /// usable for the half hour before it. [wait] is the expected wait before
   /// boarding, which must still fall inside a range.
-  bool inServiceAt(DateTime t, {Duration wait = Duration.zero}) {
+  bool inServiceAt(
+    DateTime t, {
+    Duration wait = Duration.zero,
+    bool rangesOnly = false,
+  }) {
     if (openingHours.trim().isEmpty) return true;
     final vn = t.toUtc().add(const Duration(hours: 7));
     final today = vn.weekday - 1, yesterday = (today + 6) % 7;
@@ -116,14 +120,18 @@ class TransitRoute {
             int.parse(m[3]!) * 60 + int.parse(m[4]!),
             wait.inSeconds / 60,
           ),
-        for (final m in _timeRe.allMatches(rule.replaceAll(_rangeRe, '')))
-          (
-            int.parse(m[1]!) * 60 + int.parse(m[2]!) - 30,
-            int.parse(m[1]!) * 60 + int.parse(m[2]!),
-            0.0,
-          ),
+        if (!rangesOnly)
+          for (final m in _timeRe.allMatches(rule.replaceAll(_rangeRe, '')))
+            (
+              int.parse(m[1]!) * 60 + int.parse(m[2]!) - 30,
+              int.parse(m[1]!) * 60 + int.parse(m[2]!),
+              0.0,
+            ),
       ];
-      if (ranges.isEmpty) return true;
+      if (ranges.isEmpty) {
+        if (rangesOnly && _timeRe.hasMatch(rule)) continue;
+        return true;
+      }
       final dayMatches = _dayRe.allMatches(rule).toList();
       final days = <int>{};
       for (final m in dayMatches) {
@@ -140,7 +148,11 @@ class TransitRoute {
         if (days.contains(today) && now >= open && now + w <= close) {
           return true;
         }
-        if (days.contains(yesterday) && now + 1440 + w <= close) return true;
+        if (days.contains(yesterday) &&
+            now + 1440 >= open &&
+            now + 1440 + w <= close) {
+          return true;
+        }
       }
     }
     return false;
@@ -163,6 +175,32 @@ class TransitRoute {
       }
     }
     return out..sort();
+  }
+
+  /// Single departure times from the first stop on the Vietnam-time day of
+  /// [t], in minutes after that day's midnight (past 1440 after midnight),
+  /// leaving out the day's ranges.
+  List<int> singlesOn(DateTime t) {
+    final today = t.toUtc().add(const Duration(hours: 7)).weekday - 1;
+    final out = <int>[];
+    for (final rule in openingHours.toLowerCase().split(';')) {
+      if (!_runsOn(rule, today)) continue;
+      for (final m in _timeRe.allMatches(rule.replaceAll(_rangeRe, ''))) {
+        out.add(int.parse(m[1]!) * 60 + int.parse(m[2]!));
+      }
+    }
+    return out..sort();
+  }
+
+  /// Whether a rider starting at [t] catches this line at a set departure
+  /// time rather than after the average [wait]: departures are listed around
+  /// [t], and [t] falls outside the ranges still running.
+  bool timedAt(DateTime t, Duration wait) {
+    const day = Duration(days: 1);
+    return (singlesOn(t).isNotEmpty ||
+            singlesOn(t.add(day)).isNotEmpty ||
+            singlesOn(t.subtract(day)).isNotEmpty) &&
+        !inServiceAt(t, wait: wait, rangesOnly: true);
   }
 
   static bool _runsOn(String rule, int day) {

@@ -49,9 +49,10 @@ OP_ALIASES = {
 PLACEHOLDERS = {'shuttle starting point', 'shuttle destination'}
 
 _INVISIBLE = re.compile('[\u200b-\u200f\u2060\ufeff\u00ad]')
-_TIME = r'(?:[01]\d|2[0-3]):[0-5]\d'
-# A range may end after midnight, written past 24:00 ("05:00-25:00").
-_SPAN = rf'{_TIME}(?:-(?:[0-2]\d):[0-5]\d)?'
+# Times after midnight of the same service day are written past 24:00
+# ("05:00-25:00", "24:30").
+_TIME = r'[0-2]\d:[0-5]\d'
+_SPAN = rf'{_TIME}(?:-{_TIME})?'
 _DAY = '(?:' + '|'.join(DAYS) + ')'
 _DAYSPEC = rf'{_DAY}(?:-{_DAY})?(?:,{_DAY}(?:-{_DAY})?)*'
 OH_RULE = re.compile(rf'(?:{_DAYSPEC} )?{_SPAN}(?:,{_SPAN})*')

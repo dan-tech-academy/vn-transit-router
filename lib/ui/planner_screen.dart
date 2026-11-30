@@ -277,7 +277,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          mapStatusBar,
+          const MapStatusBar(),
           FlutterMap(
             mapController: _map,
             options: MapOptions(

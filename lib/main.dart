@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import 'app_state.dart';
 import 'l10n.dart';
+import 'ui/common.dart';
 import 'ui/nearby_screen.dart';
 import 'ui/planner_screen.dart';
 import 'ui/routes_screen.dart';
@@ -14,6 +15,7 @@ import 'ui/theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks([
       'Be Vietnam Pro',
@@ -107,41 +109,44 @@ class _HomeShellState extends State<HomeShell> {
         ),
       );
     }
-    return Scaffold(
-      body: IndexedStack(
-        index: app.tab,
-        children: const [PlannerScreen(), RoutesScreen(), NearbyScreen()],
-      ),
-      bottomNavigationBar: ColoredBox(
-        color: Theme.of(context).colorScheme.surface,
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 54,
-            child: Row(
-              children: [
-                _tab(
-                  context,
-                  app,
-                  0,
-                  CupertinoIcons.arrow_branch,
-                  tr('Tìm đường', 'Plan'),
-                ),
-                _tab(
-                  context,
-                  app,
-                  1,
-                  Icons.directions_bus_rounded,
-                  tr('Tuyến', 'Routes'),
-                ),
-                _tab(
-                  context,
-                  app,
-                  2,
-                  CupertinoIcons.location_solid,
-                  tr('Gần đây', 'Nearby'),
-                ),
-              ],
+    return pageStatusBar(
+      context,
+      Scaffold(
+        body: IndexedStack(
+          index: app.tab,
+          children: const [PlannerScreen(), RoutesScreen(), NearbyScreen()],
+        ),
+        bottomNavigationBar: ColoredBox(
+          color: Theme.of(context).colorScheme.surface,
+          child: SafeArea(
+            top: false,
+            child: SizedBox(
+              height: 54,
+              child: Row(
+                children: [
+                  _tab(
+                    context,
+                    app,
+                    0,
+                    CupertinoIcons.arrow_branch,
+                    tr('Tìm đường', 'Plan'),
+                  ),
+                  _tab(
+                    context,
+                    app,
+                    1,
+                    Icons.directions_bus_rounded,
+                    tr('Tuyến', 'Routes'),
+                  ),
+                  _tab(
+                    context,
+                    app,
+                    2,
+                    CupertinoIcons.location_solid,
+                    tr('Gần đây', 'Nearby'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -162,7 +167,7 @@ class _HomeShellState extends State<HomeShell> {
       child: Semantics(
         button: true,
         selected: app.tab == index,
-        child: InkWell(
+        child: FocusRing(
           onTap: () => app.setTab(index),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,

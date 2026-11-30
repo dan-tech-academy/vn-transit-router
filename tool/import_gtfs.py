@@ -96,10 +96,9 @@ def hours(departures, ranges):
         departures[(day + 1) % 7] += [t - 1440 for t in dep]
         ranges[(day + 1) % 7] += [(a - 1440, b - 1440, h) for a, b, h in rng]
     for day in range(7):
-        # A run that starts after midnight is left out: the format has no
-        # way to write it on the day it belongs to.
-        rs = sorted({r for r in ranges[day] if r[0] < 1440})
-        dep = sorted({t for t in departures[day] if t < 1440 and not any(a <= t <= b for a, b, _ in rs)})
+        # Runs after midnight stay on their service day, written past 24:00.
+        rs = sorted({(a, min(b, LAST), h) for a, b, h in ranges[day] if a <= LAST})
+        dep = sorted({t for t in departures[day] if t <= LAST and not any(a <= t <= b for a, b, _ in rs)})
         gaps += [h for _, _, h in rs]
         # A service day that runs on past midnight ends after 24:00.
         late = sorted(set(departures[day]))

@@ -44,7 +44,8 @@ JSON nén gzip, UTF-8, chuỗi ở dạng NFC, không có khoảng trắng thừ
 Tập con của cú pháp `opening_hours` của OpenStreetMap. Các quy tắc cách nhau bằng `; `, mỗi quy tắc là `[ngày ]giờ`:
 
 - Ngày: `Mo Tu We Th Fr Sa Su`, khoảng `Mo-Fr`, danh sách `Sa,Su`. Bỏ trống nghĩa là mọi ngày.
-- Giờ: khoảng `05:00-21:00` (chạy liên tục theo `hw`) hoặc giờ xuất bến lẻ `07:00,17:15`. Khoảng qua nửa đêm ghi quá 24 giờ: `05:00-25:00`.
+- Giờ: khoảng `05:00-21:00` (chạy liên tục theo `hw`) hoặc giờ xuất bến lẻ `07:00,17:15`. Giờ sau nửa đêm của cùng ngày dịch vụ ghi quá 24 giờ, tới `29:59`: khoảng `05:00-25:00`, giờ lẻ `24:30`.
+- Ngày vừa có khoảng vừa có giờ lẻ: trong khoảng thì app tính thời gian chờ theo `hw`, ngoài khoảng thì chờ đúng giờ lẻ.
 
 Ví dụ: `Mo-Fr 05:00-21:00; Sa 07:00,17:15`.
 
