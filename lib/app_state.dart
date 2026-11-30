@@ -127,6 +127,7 @@ class AppState extends ChangeNotifier {
     await _loadCity();
   }
 
+  /// The data in use stays until the new data is ready.
   Future<void> _loadCity() async {
     final store = _store!, id = city.id, turn = ++_loading;
     try {
@@ -155,22 +156,36 @@ class AppState extends ChangeNotifier {
   }
 
   /// Switches to [c] and downloads its stops and lines if needed.
+  /// The current city stays in use, and the error is thrown, when the data
+  /// of [c] cannot be loaded.
   Future<void> setCity(City c) async {
-    if (c.id == city.id && data != null) return;
+    final old = city;
+    if (c.id == old.id || data == null) return;
     city = c;
-    data = null;
-    loadError = null;
-    notifyListeners();
-    await _prefs?.setString('city', c.id);
     await _loadCity();
+    if (city.id != c.id) return; // another switch came after this one
+    final e = loadError;
+    if (e != null) {
+      city = old;
+      loadError = null;
+      notifyListeners();
+      throw e;
+    }
+    await _prefs?.setString('city', c.id);
   }
 
-  /// The line of [leg] in the downloaded data, matched by number and kind.
+  /// The line of [leg] in the downloaded data: same number and kind, with a
+  /// stop where the ride starts, so a trip in another city matches nothing.
   TransitRoute? routeFor(Leg leg) {
     final d = data;
-    if (d == null || leg.line.isEmpty) return null;
+    if (d == null || leg.line.isEmpty || leg.path.isEmpty) return null;
     for (final r in d.routes) {
-      if (r.ref == leg.line && r.mode == leg.mode) return r;
+      if (r.ref != leg.line || r.mode != leg.mode) continue;
+      if (r.stops.any(
+        (s) => distanceBetween(d.stops[s].geo, leg.path.first) < 400,
+      )) {
+        return r;
+      }
     }
     return null;
   }

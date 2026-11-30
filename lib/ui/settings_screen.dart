@@ -136,9 +136,25 @@ class SettingsScreen extends StatelessWidget {
                   const Key('city'),
                   app.city.id,
                   {for (final c in AppState.cities) c.id: c.name},
-                  (id) => app.setCity(
-                    AppState.cities.firstWhere((c) => c.id == id),
-                  ),
+                  (id) async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    try {
+                      await app.setCity(
+                        AppState.cities.firstWhere((c) => c.id == id),
+                      );
+                    } catch (_) {
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            tr(
+                              'Không tải được dữ liệu thành phố. Kiểm tra kết nối mạng.',
+                              'Could not download the city. Check your connection.',
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                  },
                 ),
                 note(
                   tr(
