@@ -49,11 +49,7 @@ class _MapPickScreenState extends State<MapPickScreen> {
       body: Stack(
         alignment: Alignment.center,
         children: [
-          GheeMap(
-            controller: _map,
-            center: start,
-            padding: const EdgeInsets.only(bottom: 90),
-          ),
+          GheeMap(controller: _map, center: start),
           const IgnorePointer(
             child: Padding(
               padding: EdgeInsets.only(bottom: 44),
