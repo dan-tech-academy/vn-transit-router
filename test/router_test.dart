@@ -194,6 +194,11 @@ void main() {
     expect(night.inServiceAt(vn(6, 0, 40)), isFalse);
     expect(night.inServiceAt(vn(5, 0, 20)), isFalse);
     expect(night.timedAt(vn(6, 0, 20), wait), isTrue);
+    // A range of the day before still runs after midnight.
+    final over = withHours('Mo-Fr 05:00-25:00; Sa 07:00');
+    expect(over.timedAt(vn(10, 0, 30), wait), isFalse);
+    expect(over.timedAt(vn(10, 6, 50), wait), isTrue);
+    expect(over.timedAt(vn(9, 23, 0), wait), isFalse);
     // A day with a range and lone departures: timed outside the range.
     final both = withHours('Mo-Fr 06:00-09:00,17:15');
     expect(both.timedAt(vn(5, 7), wait), isFalse);

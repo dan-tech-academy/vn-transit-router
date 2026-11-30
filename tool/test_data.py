@@ -110,6 +110,7 @@ class GtfsTest(unittest.TestCase):
         gap = import_gtfs.hours([[10, 30, 600, 620, 640, 660]] * 7, [[]] * 7)
         self.assertEqual(gap, ('Mo-Su 00:10,00:30,10:00,10:20,10:40,11:00', None))
         self.assertEqual(import_gtfs.hours([[]] * 7, [[(1380, 1800, 30)]] * 7), ('Mo-Su 23:00-29:59', 30))
+        self.assertEqual(import_gtfs.hours([[600]] * 7, [[(1799, 1900, 30)]] * 7)[0], 'Mo-Su 29:59,10:00')
         self.assertEqual(import_gtfs.seconds('07:00:30'), 25230)
         self.assertEqual(import_gtfs.mode_of('200'), 'bus')
         self.assertIsNone(import_gtfs.mode_of('1100'))

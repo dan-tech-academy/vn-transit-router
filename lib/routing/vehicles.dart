@@ -57,13 +57,15 @@ List<VehicleEstimate>? estimateVehicles(TransitRoute r, DateTime t) {
 /// that began the day before and run past midnight.
 int? nextDeparture(TransitRoute r, DateTime t) {
   final now = _vnSeconds(t);
+  int? next;
   for (final day in const [-1, 0]) {
     final departures = r.scheduleOn(t.add(Duration(days: day)));
     for (final m in departures ?? const <int>[]) {
-      if (day * 86400 + m * 60 > now) return m % 1440;
+      final at = day * 86400 + m * 60;
+      if (at > now && (next == null || at < next)) next = at;
     }
   }
-  return null;
+  return next == null ? null : next ~/ 60 % 1440;
 }
 
 Geo _along(List<Geo> path, double f) {

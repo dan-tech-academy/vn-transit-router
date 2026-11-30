@@ -193,14 +193,15 @@ class TransitRoute {
   }
 
   /// Whether a rider starting at [t] catches this line at a set departure
-  /// time rather than after the average [wait]: the day lists departures
-  /// only, or lists some and [t] falls outside its ranges.
-  bool timedAt(DateTime t, Duration wait) =>
-      departuresOn(t) != null ||
-      (singlesOn(t).isNotEmpty ||
-              singlesOn(t.subtract(const Duration(days: 1)))
-                  .any((m) => m >= 1440)) &&
-          !inServiceAt(t, wait: wait, rangesOnly: true);
+  /// time rather than after the average [wait]: departures are listed around
+  /// [t], and [t] falls outside the ranges still running.
+  bool timedAt(DateTime t, Duration wait) {
+    const day = Duration(days: 1);
+    return (singlesOn(t).isNotEmpty ||
+            singlesOn(t.add(day)).isNotEmpty ||
+            singlesOn(t.subtract(day)).any((m) => m >= 1440)) &&
+        !inServiceAt(t, wait: wait, rangesOnly: true);
+  }
 
   static bool _runsOn(String rule, int day) {
     final dayMatches = _dayRe.allMatches(rule).toList();
