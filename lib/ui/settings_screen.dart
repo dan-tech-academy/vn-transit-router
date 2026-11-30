@@ -157,8 +157,8 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 note(
                   tr(
-                    'Tìm đường luôn chạy offline.',
-                    'Routing always works offline.',
+                    'Tìm đường giữa các trạm chạy offline.',
+                    'Routing between stops works offline.',
                   ),
                 ),
               ]),
