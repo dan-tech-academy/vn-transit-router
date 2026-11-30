@@ -1,4 +1,8 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoPageRoute;
 import 'package:flutter/material.dart';
+
+import 'theme.dart';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:provider/provider.dart';
 
@@ -43,7 +47,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
 
   void _showStop(Stop s) =>
       Navigator.of(context)
-          .push(MaterialPageRoute(builder: (_) => StopDetailScreen(stop: s)));
+          .push(CupertinoPageRoute(builder: (_) => StopDetailScreen(stop: s)));
 
   @override
   Widget build(BuildContext context) {
@@ -83,24 +87,20 @@ class _NearbyScreenState extends State<NearbyScreen> {
                       onTap: () => _showStop(s),
                     ),
                   if (_me != null)
-                    pinMarker(
-                      _me!,
-                      const Color(0xFF2563EB),
-                      Icons.person_pin_circle_rounded,
-                    ),
+                    pinMarker(_me!, Ios.blue, CupertinoIcons.person_fill),
                 ],
               ),
             ],
           ),
           const IgnorePointer(
-            child: Icon(Icons.add, size: 26, color: Colors.black87),
+            child: Icon(CupertinoIcons.add, size: 26, color: Colors.black87),
           ),
           MapTopBar(
             back: false,
             title: Text(
-              tr('Trạm gần đây', 'Nearby stops'),
+              tr('Gần đây', 'Nearby'),
               style: t.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
             ),
             actions: [
@@ -114,7 +114,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
                         height: 22,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.my_location_rounded),
+                    : const Icon(CupertinoIcons.location_fill),
               ),
               const SizedBox(width: 4),
             ],
@@ -128,14 +128,11 @@ class _NearbyScreenState extends State<NearbyScreen> {
               Text(
                 tr('${near.length} trạm', '${near.length} stops'),
                 style: t.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               Text(
-                tr(
-                  'trong bán kính 600 m quanh tâm bản đồ',
-                  'within 600 m of the map centre',
-                ),
+                tr('trong 600 m', 'within 600 m'),
                 style: t.textTheme.bodySmall?.copyWith(
                   color: t.colorScheme.onSurfaceVariant,
                 ),
@@ -145,10 +142,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
                 Padding(
                   padding: const EdgeInsets.all(12),
                   child: Text(
-                    tr(
-                      'Không có trạm nào quanh đây. Kéo bản đồ hoặc bấm nút định vị.',
-                      'No stops around here. Drag the map or tap the locate button.',
-                    ),
+                    tr('Không có trạm quanh đây.', 'No stops around here.'),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -158,7 +152,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
                       ? walkColor
                       : modeTint(data.routes[s.routes.first].mode),
                   icon: s.routes.isEmpty
-                      ? Icons.place_outlined
+                      ? CupertinoIcons.location
                       : modeIcon(data.routes[s.routes.first].mode),
                   label: fmtDistance(d),
                   onTap: () => _showStop(s),

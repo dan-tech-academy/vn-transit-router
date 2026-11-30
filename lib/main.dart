@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +8,7 @@ import 'l10n.dart';
 import 'ui/nearby_screen.dart';
 import 'ui/planner_screen.dart';
 import 'ui/routes_screen.dart';
+import 'ui/theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,28 +25,6 @@ class TransitApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF84CC16);
-    ThemeData theme(Brightness b) => ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: seed,
-        brightness: b,
-        dynamicSchemeVariant: DynamicSchemeVariant.vibrant,
-      ),
-      useMaterial3: true,
-      chipTheme: ChipThemeData(
-        backgroundColor: ColorScheme.fromSeed(
-          seedColor: seed,
-          brightness: b,
-          dynamicSchemeVariant: DynamicSchemeVariant.vibrant,
-        ).surface,
-        shape: const StadiumBorder(),
-      ),
-      cardTheme: CardThemeData(
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      ),
-    );
     final app = context.watch<AppState>();
     return MaterialApp(
       title: 'Ghee',
@@ -53,8 +33,8 @@ class TransitApp extends StatelessWidget {
       supportedLocales: const [Locale('vi'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
-      theme: theme(Brightness.light),
-      darkTheme: theme(Brightness.dark),
+      theme: appTheme(Brightness.light),
+      darkTheme: appTheme(Brightness.dark),
       home: const HomeShell(),
     );
   }
@@ -79,7 +59,7 @@ class _HomeShellState extends State<HomeShell> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.cloud_off, size: 48),
+                const Icon(CupertinoIcons.wifi_slash, size: 48),
                 const SizedBox(height: 16),
                 Text(
                   tr(
@@ -97,7 +77,7 @@ class _HomeShellState extends State<HomeShell> {
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: app.retryLoad,
-                  icon: const Icon(Icons.refresh),
+                  icon: const Icon(CupertinoIcons.arrow_clockwise),
                   label: Text(tr('Thử lại', 'Try again')),
                 ),
               ],
@@ -125,32 +105,73 @@ class _HomeShellState extends State<HomeShell> {
         index: app.tab,
         children: const [PlannerScreen(), RoutesScreen(), NearbyScreen()],
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-          child: Material(
-            elevation: 6,
-            borderRadius: BorderRadius.circular(32),
-            clipBehavior: Clip.antiAlias,
-            child: NavigationBar(
-              height: 64,
-              selectedIndex: app.tab,
-              onDestinationSelected: app.setTab,
-              destinations: [
-                NavigationDestination(
-                  icon: const Icon(Icons.alt_route_rounded),
-                  label: tr('Tìm đường', 'Plan'),
+      bottomNavigationBar: ColoredBox(
+        color: Theme.of(context).colorScheme.surface,
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 54,
+            child: Row(
+              children: [
+                _tab(
+                  context,
+                  app,
+                  0,
+                  CupertinoIcons.arrow_branch,
+                  tr('Tìm đường', 'Plan'),
                 ),
-                NavigationDestination(
-                  icon: const Icon(Icons.directions_bus_rounded),
-                  label: tr('Tuyến', 'Routes'),
+                _tab(
+                  context,
+                  app,
+                  1,
+                  Icons.directions_bus_rounded,
+                  tr('Tuyến', 'Routes'),
                 ),
-                NavigationDestination(
-                  icon: const Icon(Icons.place_rounded),
-                  label: tr('Trạm gần đây', 'Nearby'),
+                _tab(
+                  context,
+                  app,
+                  2,
+                  CupertinoIcons.location_solid,
+                  tr('Gần đây', 'Nearby'),
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tab(
+    BuildContext context,
+    AppState app,
+    int index,
+    IconData icon,
+    String label,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = app.tab == index ? scheme.primary : scheme.outline;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: app.tab == index,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => app.setTab(index),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 24, color: color),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: color,
+                ),
+              ),
+            ],
           ),
         ),
       ),

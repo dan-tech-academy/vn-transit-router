@@ -1,4 +1,8 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoPageRoute;
 import 'package:flutter/material.dart';
+
+import 'theme.dart';
+
 import 'package:provider/provider.dart';
 
 import '../l10n.dart';
@@ -131,7 +135,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
 
   Future<void> _pickOnMap() async {
     final p = await Navigator.of(context)
-        .push<Place>(MaterialPageRoute(builder: (_) => const MapPickScreen()));
+        .push<Place>(CupertinoPageRoute(builder: (_) => const MapPickScreen()));
     if (p != null && mounted) _done(p);
   }
 
@@ -139,8 +143,11 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final typing = _controller.text.trim().length >= 2;
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
+      backgroundColor: scheme.surface,
       appBar: AppBar(
+        backgroundColor: scheme.surface,
         titleSpacing: 0,
         title: TextField(
           key: const Key('place-query'),
@@ -151,13 +158,32 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
           onSubmitted: _onSubmitted,
           decoration: InputDecoration(
             hintText: widget.title,
-            border: InputBorder.none,
+            isDense: true,
+            filled: true,
+            fillColor: scheme.surfaceContainerHigh,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
+            ),
+            border: OutlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: BorderRadius.circular(Corners.small),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: BorderRadius.circular(Corners.small),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: BorderRadius.circular(Corners.small),
+            ),
           ),
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w400),
         ),
         actions: [
           if (_controller.text.isNotEmpty)
             IconButton(
-              icon: const Icon(Icons.close),
+              icon: const Icon(CupertinoIcons.xmark_circle_fill),
               onPressed: () {
                 _controller.clear();
                 _onChanged('');
@@ -175,29 +201,30 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
         children: [
           ListTile(
             key: const Key('use-my-location'),
-            leading: const Icon(Icons.my_location_rounded),
+            leading: const Icon(CupertinoIcons.location_fill),
             title: Text(tr('Vị trí của tôi', 'My location')),
             onTap: _useMyLocation,
           ),
           ListTile(
             key: const Key('pick-on-map'),
-            leading: const Icon(Icons.map_rounded),
+            leading: const Icon(CupertinoIcons.map_fill),
             title: Text(tr('Chọn trên bản đồ', 'Pick on map')),
             onTap: _pickOnMap,
           ),
-          const Divider(height: 1),
+          const SizedBox(height: 8),
           if (!typing) ...[
-            if (app.home != null) _tile(app.home!, Icons.home_rounded),
-            if (app.work != null) _tile(app.work!, Icons.work_rounded),
+            if (app.home != null) _tile(app.home!, CupertinoIcons.house_fill),
+            if (app.work != null)
+              _tile(app.work!, CupertinoIcons.briefcase_fill),
             if (app.saved.isNotEmpty) _header(tr('Đã lưu', 'Saved')),
-            for (final p in app.saved) _tile(p, Icons.star_rounded),
+            for (final p in app.saved) _tile(p, CupertinoIcons.star_fill),
             if (app.recent.isNotEmpty) _header(tr('Gần đây', 'Recent')),
-            for (final p in app.recent) _tile(p, Icons.history_rounded),
+            for (final p in app.recent) _tile(p, CupertinoIcons.clock),
           ] else ...[
             if (_stops.isNotEmpty) _header(tr('Trạm dừng', 'Stops')),
             for (final p in _stops) _tile(p, Icons.directions_bus_rounded),
             if (_online.isNotEmpty) _header(tr('Địa điểm', 'Places')),
-            for (final p in _online) _tile(p, Icons.place_outlined),
+            for (final p in _online) _tile(p, CupertinoIcons.location),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.all(16),
@@ -209,16 +236,14 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
             if (!_searchedOnline && _controller.text.trim().length >= 3)
               ListTile(
                 key: const Key('search-online'),
-                leading: const Icon(Icons.travel_explore),
+                leading: const Icon(CupertinoIcons.search),
                 title: Text(
                   tr(
                     'Tìm địa danh “${_controller.text.trim()}”',
                     'Search places for “${_controller.text.trim()}”',
                   ),
                 ),
-                subtitle: Text(
-                  tr('Tra trên OpenStreetMap', 'Look up on OpenStreetMap'),
-                ),
+                subtitle: const Text('OpenStreetMap'),
                 onTap: () => _onSubmitted(_controller.text),
               ),
             if (_searchedOnline &&
@@ -259,8 +284,8 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
       tooltip: tr('Lưu địa điểm', 'Save place'),
       icon: Icon(
         context.watch<AppState>().isSaved(p)
-            ? Icons.star_rounded
-            : Icons.star_border_rounded,
+            ? CupertinoIcons.star_fill
+            : CupertinoIcons.star,
       ),
       onPressed: () => context.read<AppState>().toggleSaved(p),
     ),

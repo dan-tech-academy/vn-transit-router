@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoPageRoute;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +7,7 @@ import '../app_state.dart';
 import '../data/geo.dart';
 import '../data/transit_data.dart';
 import 'common.dart';
+import 'theme.dart';
 import 'route_detail_screen.dart';
 
 class RoutesScreen extends StatefulWidget {
@@ -76,29 +78,24 @@ class _RoutesScreenState extends State<RoutesScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
                 child: Text(
-                  tr('Tra cứu tuyến', 'Browse routes'),
-                  style: t.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
+                  tr('Tuyến', 'Routes'),
+                  style: t.textTheme.headlineLarge,
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                 child: Material(
-                  color: t.colorScheme.surface,
-                  elevation: 3,
-                  borderRadius: BorderRadius.circular(28),
+                  color: t.colorScheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(Corners.small),
                   child: TextField(
                     key: const Key('route-query'),
                     onChanged: (v) => setState(() => _query = v),
                     decoration: InputDecoration(
-                      hintText: tr(
-                        'Số tuyến hoặc tên (vd: 19, Bến Thành)',
-                        'Line number or name (e.g. 19, Bến Thành)',
-                      ),
-                      prefixIcon: const Icon(Icons.search),
+                      hintText: tr('Số tuyến hoặc tên', 'Line number or name'),
+                      isDense: true,
+                      prefixIcon: const Icon(CupertinoIcons.search),
                       border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 11),
                     ),
                   ),
                 ),
@@ -113,7 +110,6 @@ class _RoutesScreenState extends State<RoutesScreen> {
                   itemBuilder: (_, i) => ChoiceChip(
                     label: Text('${cities[i]} (${_byCity[cities[i]]!.length})'),
                     selected: cities[i] == city,
-                    shape: const StadiumBorder(),
                     onSelected: (_) => setState(() => _city = cities[i]),
                   ),
                 ),
@@ -136,8 +132,9 @@ class _RoutesScreenState extends State<RoutesScreen> {
                             color: modeTint(r.mode),
                             icon: modeIcon(r.mode),
                             label: r.label,
+                            onPage: true,
                             onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
+                              CupertinoPageRoute(
                                 builder: (_) =>
                                     RouteDetailScreen(route: r, directions: l),
                               ),
@@ -150,9 +147,7 @@ class _RoutesScreenState extends State<RoutesScreen> {
                                   r.title,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: t.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                  style: t.textTheme.titleSmall,
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
