@@ -21,6 +21,7 @@ class NearbyScreen extends StatefulWidget {
 
 class _NearbyScreenState extends State<NearbyScreen> {
   final _map = GheeMapController();
+  late String _city = context.read<AppState>().city.id;
   late Geo _center = context.read<AppState>().city.center;
   Geo? _me;
   bool _locating = false;
@@ -53,6 +54,11 @@ class _NearbyScreenState extends State<NearbyScreen> {
     final t = Theme.of(context);
     final app = context.watch<AppState>();
     final data = app.data!;
+    if (app.city.id != _city) {
+      // The map reopens on the new city.
+      _city = app.city.id;
+      _center = app.city.center;
+    }
     final near = data.stopsNear(_center, 600);
     return Scaffold(
       body: Stack(

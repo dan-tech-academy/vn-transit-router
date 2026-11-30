@@ -44,6 +44,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
   /// Stops drawn around the map centre while no trip is shown.
   List<Stop> _stops = const [];
 
+  /// The data [_stops] came from; its stops mean nothing in another city's.
+  TransitData? _stopsOf;
+
   static const _samples = [
     (
       'TP.HCM: Chợ Bến Thành → Suối Tiên',
@@ -155,10 +158,10 @@ class _PlannerScreenState extends State<PlannerScreen> {
   void _showStops(Geo c) {
     final data = _app.data;
     if (data == null || !mounted) return;
-    setState(
-      () =>
-          _stops = [for (final (s, _) in data.stopsNear(c, 1500, limit: 60)) s],
-    );
+    setState(() {
+      _stopsOf = data;
+      _stops = [for (final (s, _) in data.stopsNear(c, 1500, limit: 60)) s];
+    });
   }
 
   void _clear() {
@@ -312,7 +315,8 @@ class _PlannerScreenState extends State<PlannerScreen> {
             lines: shown == null ? const [] : legLines(shown),
             dots: [
               if (!busy)
-                for (final s in _stops)
+                for (final s
+                    in identical(_stopsOf, data) ? _stops : const <Stop>[])
                   MapDot(
                     s.geo,
                     s.routes.isEmpty
