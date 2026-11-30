@@ -393,7 +393,11 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                const Icon(CupertinoIcons.chevron_right, size: 18),
+                const Icon(
+                  CupertinoIcons.chevron_right,
+                  size: 16,
+                  color: Ios.grey,
+                ),
               ],
             ),
           ),

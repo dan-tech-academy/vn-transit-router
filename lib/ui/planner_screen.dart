@@ -598,7 +598,11 @@ class _PlannerScreenState extends State<PlannerScreen> {
                 ),
                 trailing: IconButton(
                   tooltip: tr('Xoá', 'Remove'),
-                  icon: const Icon(CupertinoIcons.xmark),
+                  icon: const Icon(
+                    CupertinoIcons.xmark,
+                    size: 16,
+                    color: Ios.grey,
+                  ),
                   onPressed: () => app.toggleTrip(a, b),
                 ),
                 onTap: () => _openTrip(a, b),
@@ -626,7 +630,11 @@ class _PlannerScreenState extends State<PlannerScreen> {
                     : Text(trStopSubtitle(p.subtitle)),
                 trailing: IconButton(
                   tooltip: tr('Xoá', 'Remove'),
-                  icon: const Icon(CupertinoIcons.xmark),
+                  icon: const Icon(
+                    CupertinoIcons.xmark,
+                    size: 16,
+                    color: Ios.grey,
+                  ),
                   onPressed: () => app.toggleSaved(p),
                 ),
                 onTap: () => app.planWith(to: p),
@@ -645,7 +653,11 @@ class _PlannerScreenState extends State<PlannerScreen> {
             child: ListTile(
               leading: const Icon(CupertinoIcons.bolt_fill),
               title: Text(label),
-              trailing: const Icon(CupertinoIcons.chevron_right),
+              trailing: const Icon(
+                CupertinoIcons.chevron_right,
+                size: 16,
+                color: Ios.grey,
+              ),
               onTap: () => app.planWith(from: a, to: b),
             ),
           ),
@@ -685,7 +697,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
           key: const Key('clear'),
           visualDensity: VisualDensity.compact,
           tooltip: tr('Xoá tìm kiếm', 'Clear search'),
-          icon: const Icon(CupertinoIcons.xmark),
+          icon: const Icon(CupertinoIcons.xmark, size: 16, color: Ios.grey),
           onPressed: () {
             setState(() => _results = null);
             app.clearPlan();

@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart' show CupertinoSlidingSegmentedControl;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -48,31 +47,50 @@ class SettingsScreen extends StatelessWidget {
       T value,
       Map<T, String> options,
       void Function(T) onChanged,
-    ) => CupertinoSlidingSegmentedControl<T>(
+    ) => Container(
       key: key,
-      groupValue: value,
-      backgroundColor: t.colorScheme.surfaceContainerHigh,
-      thumbColor: t.brightness == Brightness.dark
-          ? const Color(0xFF636366)
-          : Colors.white,
-      children: {
-        for (final e in options.entries)
-          e.key: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              e.value,
-              style: TextStyle(
-                fontFamily: fontFamily,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: t.colorScheme.onSurface,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: t.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(Corners.small),
+      ),
+      child: Row(
+        children: [
+          for (final e in options.entries)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: e.key == value,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChanged(e.key),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: e.key != value
+                          ? Colors.transparent
+                          : t.brightness == Brightness.dark
+                          ? const Color(0xFF636366)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      e.value,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: e.key == value
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-      },
-      onValueChanged: (v) {
-        if (v != null) onChanged(v);
-      },
+        ],
+      ),
     );
     Widget note(String s) => Padding(
       padding: const EdgeInsets.only(top: 6),
