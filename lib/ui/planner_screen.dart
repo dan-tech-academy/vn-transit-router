@@ -305,7 +305,12 @@ class _PlannerScreenState extends State<PlannerScreen> {
             // A new map when the city changes, opened on that city.
             key: ValueKey(app.city.id),
             controller: _map,
-            center: app.lastKnown ?? app.city.center,
+            // The user's position only when it is in the chosen city.
+            center:
+                app.lastKnown != null &&
+                    distanceBetween(app.lastKnown!, app.city.center) < 60000
+                ? app.lastKnown!
+                : app.city.center,
             padding: mapPadding(
               context,
               shown == null ? _sheetSize : _tripSheet(),
