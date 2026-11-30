@@ -97,7 +97,12 @@ async function handle(path, b, key) {
         regionCode: 'VN',
         includedRegionCodes: ['vn'],
       };
-      if (b.near) req.locationBias = { circle: { center: point(b.near), radius: 50000 } };
+      // A bias only: one from outside Vietnam (a traveller's last fix) is dropped.
+      let near = null;
+      try {
+        if (b.near) near = point(b.near);
+      } catch {}
+      if (near) req.locationBias = { circle: { center: near, radius: 50000 } };
       return google('https://places.googleapis.com/v1/places:autocomplete', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'X-Goog-Api-Key': key },
@@ -128,6 +133,8 @@ async function handle(path, b, key) {
   return reply(404, { error: 'not found' });
 }
 
+const MAX_BODY = 4096;
+
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
@@ -137,9 +144,14 @@ export default {
     if (env.LIMITER && !(await env.LIMITER.limit({ key: who })).success) {
       return reply(429, { error: 'too many requests' });
     }
+    // Refused before it is read; a body without a length is not read at all.
+    const length = request.headers.get('content-length');
+    if (length === null || !(Number(length) <= MAX_BODY)) {
+      return reply(413, { error: 'too large' });
+    }
     let body;
     try {
-      body = JSON.parse((await request.text()).slice(0, 4096));
+      body = JSON.parse(await request.text());
     } catch {
       return reply(400, { error: 'bad JSON' });
     }
