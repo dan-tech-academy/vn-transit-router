@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:vn_transit/app_state.dart';
 import 'package:vn_transit/data/data_store.dart';
 import 'package:vn_transit/data/transit_data.dart';
 
@@ -104,68 +105,85 @@ void main() {
       DataStore('${tmp.path}/transit', client: client(), baseUrl: 'http://x');
 
   test(
-    'downloads once, then loads from the device without the server',
+    'downloads only the chosen city, then loads it without the server',
     () async {
-      expect(await store().cached(), isNull);
-      expect(await store().update(), isTrue);
+      expect(await store().cached('a'), isNull);
+      expect(await store().update('a'), isTrue);
+      expect(requests, ['/manifest.json', '/v/1/a.gz']);
       server = {};
-      final bundle = (await store().cached())!;
+      final bundle = (await store().cached('a'))!;
       expect(bundle.version, '1');
-      expect(bundle.parts, hasLength(2));
-      await expectLater(store().update(), throwsA(isA<HttpException>()));
-      expect((await store().cached())!.version, '1');
+      expect(bundle.parts, [a]);
+      expect(await store().cached('b'), isNull);
+      await expectLater(store().update('a'), throwsA(isA<HttpException>()));
+      expect((await store().cached('a'))!.version, '1');
     },
   );
 
-  test('skips the download when the version is unchanged', () async {
-    await store().update();
+  test('skips the download when the city file is unchanged', () async {
+    await store().update('a');
+    publish('2', {'a.gz': a});
     requests = [];
-    expect(await store().update(), isFalse);
+    expect(await store().update('a'), isFalse);
     expect(requests, ['/manifest.json']);
+    expect((await store().cached('a'))!.version, '2');
   });
 
-  test('a new version replaces the data and drops unused files', () async {
-    await store().update();
-    final c = part(
-      'C',
+  test('a second city is added and the first one kept', () async {
+    await store().update('a');
+    expect(await store().update('b'), isTrue);
+    expect((await store().cached('a'))!.parts, [a]);
+    expect((await store().cached('b'))!.parts, [b]);
+  });
+
+  test('a city the server does not have is an error', () async {
+    await expectLater(store().update('zz'), throwsFormatException);
+  });
+
+  test('a new version replaces the file and drops the old one', () async {
+    await store().update('a');
+    final a2 = part(
+      'A',
       [
         [11.0, 107.0, 'Four', 7],
         [11.01, 107.0, 'Five', 8],
       ],
       [0, 1],
     );
-    publish('2', {'a.gz': a, 'c.gz': c});
-    requests = [];
-    expect(await store().update(), isTrue);
-    expect(requests, containsAll(['/manifest.json', '/v/2/c.gz']));
-    expect(requests, isNot(contains('/v/2/a.gz')));
-    expect((await store().cached())!.version, '2');
+    publish('2', {'a.gz': a2});
+    expect(await store().update('a'), isTrue);
+    expect((await store().cached('a'))!.parts, [a2]);
     final names = Directory('${tmp.path}/transit')
         .listSync()
         .map((e) => e.uri.pathSegments.last)
         .where((n) => n.endsWith('.gz'));
-    expect(names, hasLength(2));
+    expect(names, hasLength(1));
   });
 
   test('a file that does not match its checksum keeps the old data', () async {
-    await store().update();
-    publish('2', {'a.gz': a, 'b.gz': b});
-    server['/v/2/b.gz'] = [1, 2, 3];
-    File('${tmp.path}/transit/${sha256.convert(b)}.gz')
-        .deleteSync(); // force a download of b
-    await expectLater(store().update(), throwsFormatException);
-    expect(await store().cached(), isNull); // b is gone, manifest untouched
-    publish('1', {'a.gz': a, 'b.gz': b});
-    expect(await store().update(), isTrue);
-    expect((await store().cached())!.version, '1');
+    await store().update('a');
+    final a2 = part(
+      'A',
+      [
+        [11.0, 107.0, 'Four', 7],
+        [11.01, 107.0, 'Five', 8],
+      ],
+      [0, 1],
+    );
+    publish('2', {'a.gz': a2});
+    server['/v/2/a.gz'] = [1, 2, 3];
+    await expectLater(store().update('a'), throwsFormatException);
+    final bundle = (await store().cached('a'))!;
+    expect(bundle.version, '1');
+    expect(bundle.parts, [a]);
   });
 
   test('a damaged stored file is not used', () async {
-    await store().update();
+    await store().update('a');
     File('${tmp.path}/transit/${sha256.convert(a)}.gz').writeAsBytesSync([0]);
-    expect(await store().cached(), isNull);
-    expect(await store().update(), isTrue);
-    expect(await store().cached(), isNotNull);
+    expect(await store().cached('a'), isNull);
+    expect(await store().update('a'), isTrue);
+    expect(await store().cached('a'), isNotNull);
   });
 
   test('stops shared by two city files are merged', () {
@@ -176,26 +194,11 @@ void main() {
     expect(data.stops[1].routes, [0, 1]);
   });
 
-  test('a bad update leaves intact stored data in use', () async {
-    await store().update();
-    final c = part(
-      'C',
-      [
-        [11.0, 107.0, 'Four', 7],
-        [11.01, 107.0, 'Five', 8],
-      ],
-      [0, 1],
-    );
-    publish('2', {'a.gz': a, 'c.gz': c});
-    server['/v/2/c.gz'] = [1, 2, 3];
-    await expectLater(store().update(), throwsFormatException);
-    final bundle = (await store().cached())!;
-    expect(bundle.version, '1');
-    expect(bundle.parts, hasLength(2));
-  });
-
   test('published files rebuild the full dataset', () {
     final m = jsonDecode(File('dist/data/manifest.json').readAsStringSync());
+    expect([
+      for (final f in m['files'] as List) f['id'],
+    ], containsAll([for (final c in AppState.cities) c.id]));
     final parts = [
       for (final f in m['files'] as List)
         File('dist/data/${f['path']}').readAsBytesSync(),

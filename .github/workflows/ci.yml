@@ -18,6 +18,7 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: python3 -m unittest tool/test_data.py
+      - run: node --test worker/test.mjs
       - run: python3 tool/publish_data.py # dist/data, read by data_store_test; fails on invalid data
       - run: flutter test
 

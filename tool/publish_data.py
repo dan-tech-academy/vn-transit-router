@@ -51,7 +51,11 @@ def build():
             ensure_ascii=False, separators=(',', ':'),
         ).encode()
         blob = gzip.compress(body, 9, mtime=0)
+        lats, lons = [s[0] for s in stops], [s[1] for s in stops]
         blobs.append((blob, {
+            'id': slug(city),
+            # south, west, north, east
+            'bbox': [min(lats), min(lons), max(lats), max(lons)],
             'city': city, 'path': f'{slug(city)}.json.gz', 'bytes': len(blob),
             'sha256': hashlib.sha256(blob).hexdigest(),
             'routes': len(out), 'stops': len(stops),

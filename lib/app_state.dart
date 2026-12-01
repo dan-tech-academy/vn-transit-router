@@ -10,17 +10,33 @@ import 'data/data_store.dart';
 import 'data/geo.dart';
 import 'data/transit_data.dart';
 import 'l10n.dart';
-import 'routing/router.dart';
-import 'services/geocoder.dart';
-import 'services/walk_router.dart';
-import 'ui/common.dart' show tileCacheDir;
+import 'routing/itinerary.dart';
+import 'services/transit_api.dart';
+
+/// A city whose stops and lines can be downloaded. [id] is the file's `id`
+/// in the server's manifest.
+class City {
+  final String id;
+  final String name;
+  final Geo center;
+  const City(this.id, this.name, this.center);
+}
 
 class AppState extends ChangeNotifier {
+  static const cities = [
+    City('tp-ho-chi-minh', 'TP. Hồ Chí Minh', Geo(10.7725, 106.6980)),
+    City('ha-noi', 'Hà Nội', Geo(21.0287, 105.8524)),
+  ];
+
+  final TransitApi api;
+  AppState({TransitApi? api}) : api = api ?? TransitApi();
+
+  /// Stops and lines of [city], for browsing; trips come from [api].
   TransitData? data;
-  TransitRouter? router;
   Object? loadError;
-  final geocoder = Geocoder();
-  final walkRouter = WalkRouter();
+  City city = cities.first;
+  DataStore? _store;
+  int _loading = 0;
   List<Place> recent = [];
   SharedPreferences? _prefs;
 
@@ -29,7 +45,6 @@ class AppState extends ChangeNotifier {
   String lang = 'vi';
   RoutePreference preference = RoutePreference.fastest;
   bool metroOnly = false;
-  bool streetWalking = false;
 
   // Favourites.
   Place? home;
@@ -72,9 +87,7 @@ class AppState extends ChangeNotifier {
 
   Geo? lastKnown;
 
-  static const defaultCenter = Geo(10.7725, 106.6980); // Chợ Bến Thành
-
-  bool get ready => router != null;
+  bool get ready => data != null;
 
   Future<void> load() async {
     try {
@@ -100,38 +113,87 @@ class AppState extends ChangeNotifier {
       lang = appLang = prefs.getString('lang') ?? 'vi';
       preference = RoutePreference.values[prefs.getInt('pref') ?? 0];
       metroOnly = prefs.getBool('metroOnly') ?? false;
-      streetWalking = prefs.getBool('streetWalking') ?? false;
+      final id = prefs.getString('city');
+      city = cities.firstWhere((c) => c.id == id, orElse: () => cities.first);
       notifyListeners();
 
       final support = (await getApplicationSupportDirectory()).path;
-      tileCacheDir = '$support/tiles';
-      final store = DataStore('$support/transit');
-      var bundle = await store.cached();
+      _store = DataStore('$support/transit');
+    } catch (e) {
+      loadError = e;
+      notifyListeners();
+      return;
+    }
+    await _loadCity();
+  }
+
+  /// The data in use stays until the new data is ready.
+  Future<void> _loadCity() async {
+    final store = _store!, id = city.id, turn = ++_loading;
+    try {
+      var bundle = await store.cached(id);
       if (bundle == null) {
-        await store.update();
-        bundle = await store.cached();
+        await store.update(id);
+        bundle = await store.cached(id);
         if (bundle == null) throw StateError('Route data is incomplete');
       } else {
-        // Newer data is used from the next launch, so routes and stops do
-        // not change under a search in progress.
-        store.update().catchError((_) => false);
+        // Newer data is used from the next launch, so lines and stops do
+        // not change under a screen that is showing them.
+        store.update(id).catchError((_) => false);
       }
       final b = bundle;
-      final r = await Isolate.run(
-        () => TransitRouter(TransitData.fromParts(b.generated, b.parts)),
+      final d = await Isolate.run(
+        () => TransitData.fromParts(b.generated, b.parts),
       );
-      router = r;
-      data = r.data;
+      if (turn != _loading) return;
+      data = d;
+      loadError = null;
     } catch (e) {
+      if (turn != _loading) return;
       loadError = e;
     }
     notifyListeners();
   }
 
+  /// Switches to [c] and downloads its stops and lines if needed.
+  /// The current city stays in use, and the error is thrown, when the data
+  /// of [c] cannot be loaded.
+  Future<void> setCity(City c) async {
+    final old = city;
+    if (c.id == old.id || data == null) return;
+    city = c;
+    await _loadCity();
+    if (city.id != c.id) return; // another switch came after this one
+    final e = loadError;
+    if (e != null) {
+      city = old;
+      loadError = null;
+      notifyListeners();
+      throw e;
+    }
+    await _prefs?.setString('city', c.id);
+  }
+
+  /// The line of [leg] in the downloaded data: same number and kind, with a
+  /// stop where the ride starts, so a trip in another city matches nothing.
+  TransitRoute? routeFor(Leg leg) {
+    final d = data;
+    if (d == null || leg.line.isEmpty || leg.path.isEmpty) return null;
+    for (final r in d.routes) {
+      if (r.ref != leg.line || r.mode != leg.mode) continue;
+      if (r.stops.any(
+        (s) => distanceBetween(d.stops[s].geo, leg.path.first) < 400,
+      )) {
+        return r;
+      }
+    }
+    return null;
+  }
+
   void retryLoad() {
     loadError = null;
     notifyListeners();
-    load();
+    _store == null ? load() : _loadCity();
   }
 
   Future<void> remember(Place p) async {
@@ -217,16 +279,13 @@ class AppState extends ChangeNotifier {
   Future<void> setRouting({
     RoutePreference? preference,
     bool? metroOnly,
-    bool? streetWalking,
   }) async {
     this.preference = preference ?? this.preference;
     this.metroOnly = metroOnly ?? this.metroOnly;
-    this.streetWalking = streetWalking ?? this.streetWalking;
     planTick++;
     notifyListeners();
     await _prefs?.setInt('pref', this.preference.index);
     await _prefs?.setBool('metroOnly', this.metroOnly);
-    await _prefs?.setBool('streetWalking', this.streetWalking);
   }
 
   /// Stored for the device location; shown translated.

@@ -4,16 +4,14 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../data/geo.dart';
 import '../data/transit_data.dart';
 import '../l10n.dart';
-import '../routing/router.dart';
-import '../services/geocoder.dart';
+import '../routing/itinerary.dart';
+import '../services/transit_api.dart';
 import 'common.dart';
 import 'itinerary_screen.dart';
 import 'place_search_screen.dart';
@@ -29,19 +27,25 @@ class PlannerScreen extends StatefulWidget {
 
 class _PlannerScreenState extends State<PlannerScreen> {
   List<Itinerary>? _results;
+  bool _loading = false;
+  Object? _error;
+  int _searchNo = 0;
   DateTime _searchedAt = DateTime.now();
 
   /// Null means leave now.
   DateTime? _departAt;
   late final AppState _app;
   int _tick = 0;
-  final _map = MapController();
+  final _map = GheeMapController();
   final _sheet = DraggableScrollableController();
   static const _sheetSize = 0.46;
   static const _sheetMin = 0.14;
 
   /// Stops drawn around the map centre while no trip is shown.
   List<Stop> _stops = const [];
+
+  /// The data [_stops] came from; its stops mean nothing in another city's.
+  TransitData? _stopsOf;
 
   static const _samples = [
     (
@@ -58,11 +62,6 @@ class _PlannerScreenState extends State<PlannerScreen> {
       'Hà Nội: Ga Cát Linh → Hà Đông',
       Place('Ga Cát Linh', 'Đống Đa, Hà Nội', Geo(21.0283, 105.8275)),
       Place('Ga Hà Đông', 'Hà Đông, Hà Nội', Geo(20.9710, 105.7790)),
-    ),
-    (
-      'Đà Nẵng: Sân bay → Biển Mỹ Khê',
-      Place('Sân bay Đà Nẵng', 'Hải Châu, Đà Nẵng', Geo(16.0560, 108.2030)),
-      Place('Biển Mỹ Khê', 'Sơn Trà, Đà Nẵng', Geo(16.0610, 108.2460)),
     ),
   ];
 
@@ -86,72 +85,94 @@ class _PlannerScreenState extends State<PlannerScreen> {
     _search();
   }
 
-  void _search() {
+  Future<void> _search() async {
     final from = _app.from, to = _app.to;
     if (from == null || to == null || !mounted) return;
+    final no = ++_searchNo;
+    final at = _departAt ?? DateTime.now();
     setState(() {
-      _searchedAt = _departAt ?? DateTime.now();
-      _results = _app.router!.plan(
-        from.geo,
-        to.geo,
-        originName: from.name,
-        destName: to.name,
-        departAt: _searchedAt,
-        preference: _app.preference,
-        modes: _app.metroOnly ? const {TransitMode.metro} : null,
-      );
+      _searchedAt = at;
+      _results = null;
+      _error = null;
+      _loading = true;
     });
-    final shown = _results!;
+    _raiseSheet(true);
+    List<Itinerary>? found;
+    Object? error;
+    try {
+      found = await _app.api.plan(
+        from,
+        to,
+        departAt: _departAt,
+        preference: _app.preference,
+        metroOnly: _app.metroOnly,
+        lang: _app.lang,
+      );
+    } catch (e) {
+      error = e;
+    }
+    if (!mounted || no != _searchNo) return;
+    setState(() {
+      _loading = false;
+      _results = found;
+      _error = error;
+    });
+    final shown = found ?? const <Itinerary>[];
+    _raiseSheet(shown.isEmpty);
+    if (shown.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // Bring the sheet back so the trip on the map is not covered.
-      final h = _map.camera.nonRotatedSize.height;
-      final top = MediaQuery.paddingOf(context).top + 250;
-      // On short screens the sheet drops lower to leave the trip some map.
-      // With no trip to show the sheet stays up so its message is seen.
-      final sheet = shown.isEmpty
-          ? _sheetSize
-          : ((h - top - 140) / h).clamp(_sheetMin, _sheetSize);
-      if (_sheet.isAttached) {
-        _sheet.reset();
-        if (sheet < _sheetSize) {
-          // After the reset has scrolled the list back to the top.
-          Future.delayed(const Duration(milliseconds: 300), () {
-            if (!mounted || !_sheet.isAttached) return;
-            _sheet.animateTo(
-              sheet,
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOut,
-            );
-          });
-        }
-      }
-      if (shown.isEmpty) return;
-      final pts = [for (final l in shown.first.legs) ...l.path.map(ll)];
-      if (pts.isEmpty) return;
-      if (pts.every((p) => p == pts.first)) {
-        _map.move(pts.first, 16);
-        return;
-      }
-      _map.fitCamera(
-        CameraFit.bounds(
-          bounds: LatLngBounds.fromPoints(pts),
-          padding: fitPadding(h, top, h * sheet + 16),
-        ),
-      );
+      _map.fit([for (final l in shown.first.legs) ...l.path]);
     });
   }
 
-  void _showStops(LatLng c) => setState(
-    () => _stops = [
-      for (final (s, _) in _app.data!.stopsNear(
-        Geo(c.latitude, c.longitude),
-        1500,
-        limit: 60,
-      ))
-        s,
-    ],
-  );
+  /// The share of the height the sheet takes with a trip on the map: lower
+  /// on short screens to leave the trip some map.
+  double _tripSheet() {
+    final h = MediaQuery.sizeOf(context).height;
+    final top = MediaQuery.paddingOf(context).top + 250;
+    return ((h - top - 140) / h).clamp(_sheetMin, _sheetSize);
+  }
+
+  /// Brings the sheet back so the trip on the map is not covered. With no
+  /// trip to show ([full]) it stays up so its message is seen.
+  void _raiseSheet(bool full) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_sheet.isAttached) return;
+      final size = full ? _sheetSize : _tripSheet();
+      _sheet.reset();
+      if (size < _sheetSize) {
+        // After the reset has scrolled the list back to the top.
+        Future.delayed(const Duration(milliseconds: 300), () {
+          if (!mounted || !_sheet.isAttached) return;
+          _sheet.animateTo(
+            size,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+          );
+        });
+      }
+    });
+  }
+
+  void _showStops(Geo c) {
+    final data = _app.data;
+    if (data == null || !mounted) return;
+    setState(() {
+      _stopsOf = data;
+      _stops = [for (final (s, _) in data.stopsNear(c, 1500, limit: 60)) s];
+    });
+  }
+
+  void _clear() {
+    _searchNo++;
+    setState(() {
+      _results = null;
+      _error = null;
+      _loading = false;
+    });
+    _app.clearPlan();
+  }
 
   Future<Place?> _choose(String title) => Navigator.of(context).push<Place>(
     CupertinoPageRoute(builder: (_) => PlaceSearchScreen(title: title)),
@@ -274,56 +295,56 @@ class _PlannerScreenState extends State<PlannerScreen> {
     final scheme = Theme.of(context).colorScheme;
     final data = app.data!;
     final shown = _results?.isNotEmpty == true ? _results!.first : null;
+    // A search is shown, running or failed: the sheet is not the idle one.
+    final busy = _results != null || _loading || _error != null;
     return Scaffold(
       body: Stack(
         children: [
           const MapStatusBar(),
-          FlutterMap(
-            mapController: _map,
-            options: MapOptions(
-              initialCenter: ll(app.lastKnown ?? const Geo(10.7725, 106.6980)),
-              initialZoom: 15,
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-              ),
-              onMapReady: () => _showStops(_map.camera.center),
-              onMapEvent: (e) {
-                if (e is MapEventMoveEnd ||
-                    e is MapEventFlingAnimationEnd ||
-                    e is MapEventDoubleTapZoomEnd) {
-                  _showStops(e.camera.center);
-                }
-              },
+          GheeMap(
+            // A new map when the city changes, opened on that city.
+            key: ValueKey(app.city.id),
+            controller: _map,
+            // The user's position only when it is in the chosen city.
+            center:
+                app.lastKnown != null &&
+                    distanceBetween(app.lastKnown!, app.city.center) < 60000
+                ? app.lastKnown!
+                : app.city.center,
+            padding: mapPadding(
+              context,
+              shown == null ? _sheetSize : _tripSheet(),
+              bar: 250,
             ),
-            children: [
-              const OsmTileLayer(),
-              if (shown != null) PolylineLayer(polylines: legPolylines(shown)),
-              MarkerLayer(
-                markers: [
-                  if (shown == null)
-                    for (final s in _stops)
-                      dotMarker(
-                        s.geo,
-                        s.routes.isEmpty
-                            ? walkColor
-                            : modeColor(data.routes[s.routes.first]),
-                        label: s.name,
-                        onTap: () => Navigator.of(context).push(
-                          CupertinoPageRoute(
-                            builder: (_) => StopDetailScreen(stop: s),
-                          ),
-                        ),
+            onIdle: _showStops,
+            lines: shown == null ? const [] : legLines(shown),
+            dots: [
+              if (!busy)
+                for (final s
+                    in identical(_stopsOf, data) ? _stops : const <Stop>[])
+                  MapDot(
+                    s.geo,
+                    s.routes.isEmpty
+                        ? walkColor
+                        : modeColor(data.routes[s.routes.first]),
+                    label: s.name,
+                    onTap: () => Navigator.of(context).push(
+                      CupertinoPageRoute(
+                        builder: (_) => StopDetailScreen(stop: s),
                       ),
-                  if (app.from != null)
-                    pinMarker(app.from!.geo, originColor, Icons.trip_origin),
-                  if (app.to != null)
-                    pinMarker(
-                      app.to!.geo,
-                      destColor,
-                      CupertinoIcons.location_solid,
                     ),
-                ],
-              ),
+                  ),
+            ],
+            pins: [
+              if (app.from != null)
+                MapPin(
+                  app.from!.geo,
+                  originColor,
+                  Icons.trip_origin,
+                  centred: true,
+                ),
+              if (app.to != null)
+                MapPin(app.to!.geo, destColor, CupertinoIcons.location_solid),
             ],
           ),
           SafeArea(
@@ -343,7 +364,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
             initial: _sheetSize,
             min: _sheetMin,
             max: 0.7,
-            children: (_) => _results == null ? _idle(app) : _resultList(app),
+            children: (_) => busy ? _resultList(app) : _idle(app),
           ),
         ],
       ),
@@ -562,7 +583,6 @@ class _PlannerScreenState extends State<PlannerScreen> {
 
   List<Widget> _idle(AppState app) {
     final t = Theme.of(context);
-    final data = app.data!;
     return [
       Row(
         children: [
@@ -666,32 +686,25 @@ class _PlannerScreenState extends State<PlannerScreen> {
             ),
           ),
         ),
-      const SizedBox(height: 12),
-      Text(
-        tr(
-          'Dữ liệu OpenStreetMap ${data.generated} · thời gian và giá vé là ước tính',
-          'OpenStreetMap data ${data.generated} · times and fares are estimates',
-        ),
-        style: t.textTheme.bodySmall?.copyWith(
-          color: t.colorScheme.onSurfaceVariant,
-        ),
-      ),
     ];
   }
 
   List<Widget> _resultList(AppState app) {
     final t = Theme.of(context);
-    final results = _results!;
-    final from = app.from!, to = app.to!;
+    final results = _results ?? const <Itinerary>[];
+    final from = app.from, to = app.to;
+    if (from == null || to == null) return const [];
     final tripSaved = app.isTripSaved(from, to);
     final header = Row(
       children: [
         Expanded(
           child: Text(
-            tr(
-              '${results.length} lộ trình · khởi hành ${fmtClock(_searchedAt)}',
-              '${results.length} option${results.length == 1 ? '' : 's'} · leaving ${fmtClock(_searchedAt)}',
-            ),
+            _results == null
+                ? tr('Tìm lộ trình', 'Directions')
+                : tr(
+                    '${results.length} lộ trình · khởi hành ${fmtClock(_searchedAt)}',
+                    '${results.length} option${results.length == 1 ? '' : 's'} · leaving ${fmtClock(_searchedAt)}',
+                  ),
             style: t.textTheme.labelLarge?.copyWith(
               color: t.colorScheme.onSurfaceVariant,
             ),
@@ -702,11 +715,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
           visualDensity: VisualDensity.compact,
           tooltip: tr('Xoá tìm kiếm', 'Clear search'),
           icon: const Icon(CupertinoIcons.xmark, size: 16, color: Ios.grey),
-          onPressed: () {
-            setState(() => _results = null);
-            app.clearPlan();
-            _showStops(_map.camera.center);
-          },
+          onPressed: _clear,
         ),
         IconButton(
           key: const Key('save-trip'),
@@ -723,7 +732,39 @@ class _PlannerScreenState extends State<PlannerScreen> {
     );
     return [
       header,
-      if (results.isEmpty)
+      if (_loading)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 32),
+          child: Center(child: CircularProgressIndicator()),
+        )
+      else if (_error != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          child: Column(
+            children: [
+              Text(
+                _error is ApiException && (_error as ApiException).limited
+                    ? tr(
+                        'Bạn tìm quá nhiều lần. Thử lại sau ít phút.',
+                        'Too many searches. Try again in a few minutes.',
+                      )
+                    : tr(
+                        'Không tìm được lộ trình. Kiểm tra kết nối mạng.',
+                        'Could not get directions. Check your connection.',
+                      ),
+                key: const Key('plan-error'),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                key: const Key('plan-retry'),
+                onPressed: _search,
+                child: Text(tr('Thử lại', 'Try again')),
+              ),
+            ],
+          ),
+        )
+      else if (results.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 32),
           child: Text(
@@ -761,10 +802,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
             ),
           ),
         Text(
-          tr(
-            'Thời gian gồm chờ xe ước tính theo tần suất tuyến. Giá vé chỉ để tham khảo.',
-            'Times include an estimated wait based on line frequency. Fares are indicative only.',
-          ),
+          tr('Lộ trình từ Google Maps.', 'Directions by Google Maps.'),
           style: t.textTheme.bodySmall?.copyWith(
             color: t.colorScheme.onSurfaceVariant,
           ),
@@ -791,7 +829,7 @@ class ItineraryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final it = itinerary;
-    final arrive = departAt.add(Duration(seconds: it.seconds));
+    final start = it.startAt(departAt), arrive = it.endAt(departAt);
     final chips = <Widget>[];
     for (final l in it.legs) {
       if (chips.isNotEmpty) {
@@ -821,7 +859,7 @@ class ItineraryCard extends StatelessWidget {
           ),
         );
       } else {
-        chips.add(LineBadge(l.route!));
+        chips.add(LineBadge.leg(l));
       }
     }
     return Material(
@@ -842,14 +880,14 @@ class ItineraryCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          fmtDuration(it.seconds),
+                          fmtDuration(arrive.difference(start).inSeconds),
                           style: t.textTheme.titleLarge,
                         ),
                         const SizedBox(width: 8),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 3),
                           child: Text(
-                            '${fmtClock(departAt)} – ${fmtClock(arrive)}',
+                            '${fmtClock(start)} – ${fmtClock(arrive)}',
                             style: t.textTheme.bodyMedium?.copyWith(
                               color: t.colorScheme.onSurfaceVariant,
                             ),
@@ -899,7 +937,7 @@ class ItineraryCard extends StatelessWidget {
                           'Đi bộ ${fmtDistance(it.walkMetres)}',
                           'Walk ${fmtDistance(it.walkMetres)}',
                         ),
-                        if (it.fare > 0) '~${fmtMoney(it.fare)}',
+                        if (it.fare != null) fmtFare(it),
                       ].join(' · '),
                       style: t.textTheme.bodySmall?.copyWith(
                         color: t.colorScheme.onSurfaceVariant,

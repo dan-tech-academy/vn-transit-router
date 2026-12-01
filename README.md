@@ -12,15 +12,16 @@
 
 ## Tính năng
 
-- **Tìm đường**: chọn điểm đi/đến bằng tên địa danh, tên trạm, vị trí hiện tại hoặc ghim trên bản đồ. Gợi ý tối đa 5 lộ trình kết hợp đi bộ, xe buýt, metro, có số lần chuyển tuyến, thời gian, quãng đi bộ và giá vé ước tính.
+- **Tìm đường**: chọn điểm đi/đến bằng tên địa danh (Google Places), tên trạm, vị trí hiện tại hoặc ghim trên bản đồ. Lộ trình xe buýt, metro, đi bộ lấy từ Google Routes API: thời gian, số lần chuyển tuyến, quãng đi bộ, giá vé nếu Google có.
 - **Chi tiết lộ trình**: bản đồ từng chặng và dòng thời gian (đi bộ đến trạm nào, lên tuyến nào, xuống ở đâu).
-- **Tra cứu tuyến**: theo tỉnh/thành, tìm theo số tuyến hoặc tên (không cần gõ dấu), xem lộ trình hai chiều, danh sách trạm và các tuyến chuyển tiếp tại mỗi trạm.
+- **Thành phố**: TP. Hồ Chí Minh và Hà Nội; app chỉ tải danh sách tuyến và trạm của thành phố đang chọn (Cài đặt).
+- **Tra cứu tuyến**: tìm theo số tuyến hoặc tên (không cần gõ dấu), xem lộ trình hai chiều, danh sách trạm và các tuyến chuyển tiếp tại mỗi trạm.
 - **Trạm gần đây**: trạm trong bán kính 600 m quanh vị trí hiện tại hoặc tâm bản đồ.
 - **Tuỳ chọn**: chọn ngày giờ khởi hành; ưu tiên nhanh nhất, ít đi bộ, ít chuyển tuyến hoặc chỉ metro.
 - **Yêu thích**: nhà, cơ quan, địa điểm và lộ trình đã lưu.
 - **Chi tiết trạm**: các tuyến đi qua trạm, tìm đường từ/đến trạm.
 - **Chia sẻ lộ trình**, giao diện sáng/tối, tiếng Việt/tiếng Anh.
-- Tìm đường chạy hoàn toàn trên máy. Dữ liệu tuyến không nằm trong app: lần đầu mở app tải về từ `https://ghee-data.dantech.app` (khoảng 0,9 MB) và lưu lại, các lần sau dùng bản đã lưu và kiểm tra bản mới ở nền (áp dụng từ lần mở kế tiếp). Cũng cần mạng: ô bản đồ (vùng đã xem được lưu lại để xem offline), tìm địa danh, và đường đi bộ theo phố nếu người dùng chọn tải.
+- Cần mạng để tìm đường, tìm địa danh và xem bản đồ. Danh sách tuyến và trạm của thành phố tải từ `https://ghee-data.dantech.app` lần đầu, lưu lại, và kiểm tra bản mới ở nền.
 
 ## Dữ liệu
 
@@ -28,17 +29,14 @@
 |---|---|---|
 | OpenStreetMap (bản trích Việt Nam của Geofabrik) | Tuyến, trạm, hình dạng tuyến | © OpenStreetMap contributors, giấy phép ODbL |
 | xe-buyt.com | Giờ hoạt động và giãn cách chuyến của một số tuyến buýt TP.HCM | Chỉ bổ sung khi OSM chưa có |
-| Ô bản đồ OpenStreetMap, Nominatim | Bản đồ nền, tìm địa danh | Cần mạng |
-| OSRM (routing.openstreetmap.de) | Đường đi bộ theo phố, chỉ khi người dùng bấm tải hoặc bật trong Cài đặt | Cần mạng, gửi toạ độ hai đầu chặng đi bộ |
+| Google Maps Platform (Maps SDK, Places API, Routes API, Geocoding API) | Bản đồ nền, tìm địa danh, lộ trình | Cần mạng và API key; gọi qua `worker/` |
 
 Hiện có 923 chiều tuyến và 15.176 trạm: Hà Nội, TP.HCM, Đà Nẵng và hơn 20 tỉnh/thành khác; metro gồm tuyến 1 (TP.HCM), 2A và 3 (Hà Nội).
 
 ### Giới hạn
 
-- **Không có lịch chạy thời gian thực.** Thời gian đi tính từ quãng đường và tốc độ trung bình theo loại phương tiện; thời gian chờ bằng nửa giãn cách chuyến (giá trị mặc định khi tuyến không có số liệu).
-- **Giá vé là ước tính**: lấy giá ghi trên OSM nếu có, nếu không thì đoán theo thành phố và cự ly tuyến.
-- Độ phủ và độ chính xác của tuyến/trạm phụ thuộc OSM; một số tuyến thiếu trạm.
-- Chặng đi bộ mặc định vẽ theo đường thẳng, quãng đường nhân hệ số 1,3; đường theo phố chỉ có khi tải online từ OSRM.
+- Lộ trình, giờ chạy và giá vé theo dữ liệu Google có; chưa kiểm với API key thật.
+- Danh sách tuyến/trạm (mục Tuyến, Trạm gần đây) vẫn từ OSM, có thể thiếu hoặc lệch so với lộ trình Google trả về.
 - Không có vị trí xe hay giờ đến thực tế: chưa có nguồn dữ liệu mở. Chi tiết tuyến chỉ hiện vị trí xe **ước tính** từ giờ chạy và giãn cách (tuyến có đủ hai dữ liệu này, hoặc có giờ xuất bến), giả định xe xuất bến đúng giờ và chạy đều; không tính kẹt xe hay trễ chuyến.
 
 ## Cài đặt và chạy
@@ -49,24 +47,28 @@ Yêu cầu Flutter 3.47 trở lên (Dart 3.x), Android SDK hoặc Xcode.
 flutter pub get
 flutter run            # chạy trên máy ảo/thiết bị đang kết nối
 python3 tool/publish_data.py   # tạo dist/data, cần cho data_store_test
-flutter test           # kiểm thử bộ tìm đường trên dữ liệu thật
+flutter test
+node --test worker/test.mjs
 flutter build apk      # bản Android
 ```
+
+API key: xem `worker/README.md` (key của Worker và key bản đồ `MAPS_API_KEY`).
 
 ## Kiến trúc
 
 ```
 lib/
   data/       geo.dart (khoảng cách, polyline, bỏ dấu), transit_data.dart (mô hình + chỉ mục lưới)
-  routing/    router.dart (tìm đường theo vòng, kiểu RAPTOR, tối đa 4 chuyến), fares.dart
-  services/   geocoder.dart (Nominatim)
+  routing/    itinerary.dart (lộ trình), vehicles.dart (vị trí xe ước tính)
+  services/   transit_api.dart (gọi Worker: lộ trình, địa danh)
   ui/         planner, place_search, map_pick, itinerary, routes, route_detail, nearby
   app_state.dart   nạp dữ liệu trong isolate, vị trí, địa điểm gần đây
 data/transit.json.gz          dữ liệu tuyến/trạm gốc (không đóng gói vào app)
 tool/         script tạo dữ liệu
+worker/       Cloudflare Worker giữ API key Google
 ```
 
-Thư viện chính: `flutter_map`, `latlong2`, `geolocator`, `provider`, `shared_preferences`, `http`.
+Thư viện chính: `google_maps_flutter`, `geolocator`, `provider`, `shared_preferences`, `http`.
 
 ## Cập nhật dữ liệu
 

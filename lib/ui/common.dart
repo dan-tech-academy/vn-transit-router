@@ -2,13 +2,13 @@ import 'theme.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 
-import '../data/geo.dart';
 import '../data/transit_data.dart';
 import '../l10n.dart';
-import '../routing/router.dart';
+import '../routing/itinerary.dart';
+import 'ghee_map.dart';
+
+export 'ghee_map.dart';
 
 const walkColor = Ios.orange;
 
@@ -21,16 +21,18 @@ Color walkInk(BuildContext context) =>
 const originColor = Ios.green;
 const destColor = Ios.red;
 
-/// Persistent folder for viewed map tiles; set at startup.
-String? tileCacheDir;
+Color modeColor(TransitRoute r) => lineColor(r.colour, r.mode);
 
-Color modeColor(TransitRoute r) {
-  if (r.colour.startsWith('#') && r.colour.length == 7) {
-    final v = int.tryParse(r.colour.substring(1), radix: 16);
+/// The line's own colour (`#rrggbb`) or, without one, its vehicle's colour.
+Color lineColor(String colour, TransitMode mode) {
+  if (colour.startsWith('#') && colour.length == 7) {
+    final v = int.tryParse(colour.substring(1), radix: 16);
     if (v != null) return Color(0xFF000000 | v);
   }
-  return modeTint(r.mode);
+  return modeTint(mode);
 }
+
+Color legColor(Leg l) => lineColor(l.colour, l.mode);
 
 /// One colour per kind of vehicle, whatever colour the line itself has.
 Color modeTint(TransitMode m) => switch (m) {
@@ -52,9 +54,6 @@ IconData modeIcon(TransitMode m) => switch (m) {
   TransitMode.metro => Icons.subway_rounded,
   TransitMode.ferry => Icons.directions_boat_rounded,
 };
-
-LatLng ll(Geo g) => LatLng(g.lat, g.lon);
-Geo geoOf(LatLng p) => Geo(p.latitude, p.longitude);
 
 /// Whole minutes, never 0 for a leg that takes any time.
 int fmtMinutes(int seconds) =>
@@ -85,13 +84,22 @@ String fmtClock(DateTime t) =>
 
 /// Pill showing a line number, e.g. a bus "19" or metro "L1".
 class LineBadge extends StatelessWidget {
-  final TransitRoute route;
+  final String label;
+  final TransitMode mode;
+  final Color color;
   final bool large;
-  const LineBadge(this.route, {super.key, this.large = false});
+  LineBadge(TransitRoute route, {super.key, this.large = false})
+    : label = route.label,
+      mode = route.mode,
+      color = modeColor(route);
+  LineBadge.leg(Leg leg, {super.key, this.large = false})
+    : label = leg.label,
+      mode = leg.mode,
+      color = legColor(leg);
 
   @override
   Widget build(BuildContext context) {
-    final c = modeColor(route);
+    final c = color;
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: large ? 10 : 7,
@@ -104,10 +112,10 @@ class LineBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(modeIcon(route.mode), size: large ? 18 : 14, color: onColor(c)),
+          Icon(modeIcon(mode), size: large ? 18 : 14, color: onColor(c)),
           const SizedBox(width: 4),
           Text(
-            route.label,
+            label,
             style: TextStyle(
               color: onColor(c),
               fontWeight: FontWeight.w700,
@@ -120,123 +128,29 @@ class LineBadge extends StatelessWidget {
   }
 }
 
-class OsmTileLayer extends StatelessWidget {
-  const OsmTileLayer({super.key});
-
-  @override
-  Widget build(BuildContext context) => TileLayer(
-    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    userAgentPackageName: 'dev.dantech.vn_transit',
-    maxZoom: 19,
-    // Tiles the user has viewed stay on the device and show when offline.
-    tileProvider: NetworkTileProvider(
-      cachingProvider: tileCacheDir == null
-          ? null
-          : BuiltInMapCachingProvider.getOrCreateInstance(
-              cacheDirectory: tileCacheDir,
-              maxCacheSize: 300000000,
-              // Keep showing viewed tiles offline after the server's expiry.
-              overrideFreshAge: const Duration(days: 30),
-            ),
-    ),
-  );
-}
-
-class OsmAttribution extends StatelessWidget {
-  const OsmAttribution({super.key});
-
-  @override
-  Widget build(BuildContext context) => const SimpleAttributionWidget(
-    source: Text(
-      'OpenStreetMap contributors',
-      style: TextStyle(color: Colors.black87),
-    ),
-    backgroundColor: Color(0xCCFFFFFF),
-  );
-}
-
-Marker dotMarker(
-  Geo g,
-  Color color, {
-  double size = 14,
-  VoidCallback? onTap,
-  String? label,
-}) => Marker(
-  point: ll(g),
-  width: size + 12,
-  height: size + 12,
-  child: Semantics(
-    label: label,
-    button: onTap != null,
-    child: GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Center(
-        child: Container(
-          width: size,
-          height: size,
-          // A filled dot on a white disc, as on Apple Maps.
-          padding: EdgeInsets.all(size / 5),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-            boxShadow: [BoxShadow(color: Color(0x40000000), blurRadius: 3)],
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-        ),
-      ),
-    ),
-  ),
-);
-
-/// Room to keep clear of the floating bar and the sheet when fitting a trip,
-/// shrunk on short screens so some map is always left to fit into.
-EdgeInsets fitPadding(double height, double top, double bottom) {
-  final room = (height - 120).clamp(0.0, double.infinity);
-  final k = top + bottom > room ? room / (top + bottom) : 1.0;
-  return EdgeInsets.fromLTRB(40, top * k, 40, bottom * k);
-}
-
-Marker pinMarker(Geo g, Color color, IconData icon) => Marker(
-  point: ll(g),
-  width: 40,
-  height: 40,
-  alignment: Alignment.topCenter,
-  child: Icon(
-    icon,
-    color: color,
-    size: 40,
-    shadows: const [
-      Shadow(color: Colors.black38, blurRadius: 4, offset: Offset(0, 1)),
-    ],
-  ),
-);
-
 String fmtDateTime(DateTime t) =>
     '${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')} ${fmtClock(t)}';
 
-List<Polyline> legPolylines(Itinerary it) => [
+List<MapLine> legLines(Itinerary it) => [
   for (final l in it.legs)
-    if (l.kind == LegKind.walk)
-      Polyline(
-        points: l.path.map(ll).toList(),
-        strokeWidth: 5,
-        color: walkColor,
-        pattern: const StrokePattern.dotted(),
-      )
-    else
-      Polyline(
-        points: l.path.map(ll).toList(),
-        strokeWidth: 6,
-        color: modeColor(l.route!),
-        borderStrokeWidth: 2,
-        borderColor: Colors.white,
-      ),
+    l.kind == LegKind.walk
+        ? MapLine(l.path, walkColor, dotted: true)
+        : MapLine(l.path, legColor(l)),
 ];
 
-/// Sheet over a full-screen map: rounded top, drag handle, map credit.
+/// Space a full-screen map keeps clear for the floating bar and a sheet
+/// covering [sheet] of the height, so points fit between them and the
+/// Google logo stays visible above the sheet.
+EdgeInsets mapPadding(BuildContext context, double sheet, {double bar = 80}) {
+  final h = MediaQuery.sizeOf(context).height;
+  final top = MediaQuery.paddingOf(context).top + bar;
+  final bottom = h * sheet;
+  final room = (h - 120).clamp(0.0, double.infinity);
+  final k = top + bottom > room ? room / (top + bottom) : 1.0;
+  return EdgeInsets.only(top: top * k, bottom: bottom * k);
+}
+
+/// Sheet over a full-screen map: rounded top and drag handle.
 Widget mapSheet(
   BuildContext context, {
   required double initial,
@@ -265,7 +179,7 @@ Widget mapSheet(
           top: Radius.circular(Corners.sheet),
         ),
         clipBehavior: Clip.antiAlias,
-        // The handle and the map credit stay put while the content scrolls.
+        // The handle stays put while the content scrolls.
         child: Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.paddingOf(context).bottom,
@@ -290,15 +204,6 @@ Widget mapSheet(
                           decoration: BoxDecoration(
                             color: t.colorScheme.outlineVariant,
                             borderRadius: BorderRadius.circular(3),
-                          ),
-                        ),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: Text(
-                            '© OpenStreetMap',
-                            style: t.textTheme.labelSmall?.copyWith(
-                              color: t.colorScheme.onSurfaceVariant,
-                            ),
                           ),
                         ),
                       ],
@@ -511,16 +416,5 @@ class MapTopBar extends StatelessWidget {
         ),
       ),
     ),
-  );
-}
-
-/// Shows [g] in the part of a full-screen map left clear by bar and sheet.
-CameraFit fitPoint(BuildContext context, Geo g, double sheet, double zoom) {
-  final h = MediaQuery.sizeOf(context).height;
-  return CameraFit.coordinates(
-    coordinates: [ll(g)],
-    minZoom: zoom,
-    maxZoom: zoom,
-    padding: fitPadding(h, MediaQuery.paddingOf(context).top + 80, h * sheet),
   );
 }

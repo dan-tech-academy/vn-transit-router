@@ -11,6 +11,15 @@ val keyProperties = Properties().apply {
     val f = rootProject.file("key.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
+// The Maps SDK key comes from the MAPS_API_KEY environment variable or
+// android/local.properties (neither committed). Without it the app builds
+// and runs, with a blank map.
+val mapsApiKey: String = System.getenv("MAPS_API_KEY")
+    ?: Properties().apply {
+        val f = rootProject.file("local.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+    }.getProperty("MAPS_API_KEY", "")
+
 val hasReleaseKey = keyProperties.getProperty("storeFile") != null
 
 android {
@@ -35,6 +44,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["mapsApiKey"] = mapsApiKey
     }
 
     signingConfigs {

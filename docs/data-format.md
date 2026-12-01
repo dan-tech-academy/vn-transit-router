@@ -51,7 +51,18 @@ Ví dụ: `Mo-Fr 05:00-21:00; Sa 07:00,17:15`.
 
 ## File phát hành
 
-`python3 tool/publish_data.py` tách file gốc thành mỗi tỉnh/thành một file `v/<phiên bản>/<tỉnh-thành>.json.gz` có `schema`, `city`, `stops`, `routes`. Trạm có thêm giá trị thứ tư là vị trí của nó trong file gốc. `manifest.json` ghi `format`, `schema`, `version`, `generated`, `source` và danh sách `files` (`city`, `path`, `bytes`, `sha256`, `routes`, `stops`).
+`python3 tool/publish_data.py` tách file gốc thành mỗi tỉnh/thành một file `v/<phiên bản>/<tỉnh-thành>.json.gz` có `schema`, `city`, `stops`, `routes`. Trạm có thêm giá trị thứ tư là vị trí của nó trong file gốc. `manifest.json` ghi `format`, `schema`, `version`, `generated`, `source` và danh sách `files`, mỗi tỉnh/thành một mục:
+
+| Trường | Quy định |
+|---|---|
+| `id` | mã tỉnh/thành, chữ thường không dấu nối bằng `-` (`tp-ho-chi-minh`, `ha-noi`); app dùng mã này để chọn file cần tải, không đổi sau khi phát hành |
+| `city` | tên hiển thị, trùng `city` của các tuyến trong file |
+| `bbox` | `[nam, tây, bắc, đông]` bao mọi trạm trong file |
+| `path` | đường dẫn file so với `manifest.json` |
+| `bytes`, `sha256` | kích thước và mã kiểm tra của file nén |
+| `routes`, `stops` | số chiều tuyến và số trạm |
+
+App chỉ tải file của tỉnh/thành đang chọn (hiện mở TP. Hồ Chí Minh và Hà Nội).
 
 App bỏ qua trường nó không biết, nên thêm trường mới không cần đổi `schema`.
 

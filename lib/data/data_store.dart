@@ -8,9 +8,9 @@ import 'package:http/http.dart' as http;
 /// Route data downloaded from the server and kept on the device.
 ///
 /// The server holds `manifest.json`, which lists one gzip file per city with
-/// its size and SHA-256. Files are stored under their hash, and the manifest
-/// is written last, so a download that stops half way leaves the previous
-/// data in place.
+/// its size and SHA-256. Only the city in use is downloaded. Files are stored
+/// under their hash, and the manifest is written last, so a download that
+/// stops half way leaves the previous data in place.
 class DataStore {
   static const defaultBaseUrl = String.fromEnvironment(
     'GHEE_DATA_URL',
@@ -29,49 +29,42 @@ class DataStore {
   File get _manifestFile => File('${dir.path}/manifest.json');
   File _file(String sha) => File('${dir.path}/$sha.gz');
 
-  /// The stored data, or null when there is none or a file is damaged.
-  Future<DataBundle?> cached() async {
+  /// The stored data of [city], or null when there is none or it is damaged.
+  Future<DataBundle?> cached(String city) async {
     try {
       final manifest = _Manifest.parse(await _manifestFile.readAsString());
-      final parts = <Uint8List>[];
-      for (final f in manifest.files) {
-        final bytes = await _file(f.sha256).readAsBytes();
-        if (sha256.convert(bytes).toString() != f.sha256) return null;
-        parts.add(bytes);
-      }
-      return DataBundle(manifest.version, manifest.generated, parts);
+      final f = manifest.file(city);
+      final bytes = await _file(f.sha256).readAsBytes();
+      if (sha256.convert(bytes).toString() != f.sha256) return null;
+      return DataBundle(manifest.version, manifest.generated, [bytes]);
     } catch (_) {
       return null;
     }
   }
 
-  /// Downloads the server's data when it differs from what is stored.
-  /// Returns whether new data was stored; throws when the server cannot be
-  /// reached or sends a file that does not match the manifest.
-  Future<bool> update() async {
+  /// Downloads the server's data for [city] when it differs from what is
+  /// stored. Returns whether new data was stored; throws when the server
+  /// cannot be reached, has no such city, or sends a file that does not match
+  /// the manifest.
+  Future<bool> update(String city) async {
     final text = utf8.decode(await _get('manifest.json'));
     final manifest = _Manifest.parse(text);
-    final have = await cached();
-    if (have != null && have.version == manifest.version) return false;
+    final f = manifest.file(city);
+    final target = _file(f.sha256);
+    final had =
+        await target.exists() &&
+        sha256.convert(await target.readAsBytes()).toString() == f.sha256;
     await dir.create(recursive: true);
-    await Future.wait([
-      for (final f in manifest.files)
-        () async {
-          final target = _file(f.sha256);
-          if (await target.exists() &&
-              sha256.convert(await target.readAsBytes()).toString() ==
-                  f.sha256) {
-            return;
-          }
-          final bytes = await _get(f.path);
-          if (bytes.length != f.bytes ||
-              sha256.convert(bytes).toString() != f.sha256) {
-            throw FormatException('Checksum mismatch for ${f.path}');
-          }
-          await _replace(target, bytes);
-        }(),
-    ]);
+    if (!had) {
+      final bytes = await _get(f.path);
+      if (bytes.length != f.bytes ||
+          sha256.convert(bytes).toString() != f.sha256) {
+        throw FormatException('Checksum mismatch for ${f.path}');
+      }
+      await _replace(target, bytes);
+    }
     await _replace(_manifestFile, utf8.encode(text));
+    // Files of other cities stay while the manifest still lists them.
     final keep = {for (final f in manifest.files) '${f.sha256}.gz'};
     await for (final e in dir.list()) {
       final name = e.uri.pathSegments.last;
@@ -79,7 +72,7 @@ class DataStore {
         await e.delete();
       }
     }
-    return true;
+    return !had;
   }
 
   Future<Uint8List> _get(String path) async {
@@ -103,16 +96,17 @@ class DataBundle {
   final String version;
   final String generated;
 
-  /// One gzip file per city.
+  /// The gzip file of each city loaded.
   final List<Uint8List> parts;
   DataBundle(this.version, this.generated, this.parts);
 }
 
 class _ManifestFile {
+  final String id;
   final String path;
   final String sha256;
   final int bytes;
-  _ManifestFile(this.path, this.sha256, this.bytes);
+  _ManifestFile(this.id, this.path, this.sha256, this.bytes);
 }
 
 class _Manifest {
@@ -120,6 +114,11 @@ class _Manifest {
   final String generated;
   final List<_ManifestFile> files;
   _Manifest(this.version, this.generated, this.files);
+
+  _ManifestFile file(String city) => files.firstWhere(
+    (f) => f.id == city,
+    orElse: () => throw FormatException('No data for $city'),
+  );
 
   static final _sha = RegExp(r'^[0-9a-f]{64}$');
 
@@ -131,6 +130,9 @@ class _Manifest {
     final files = [
       for (final f in (j['files'] as List).cast<Map<String, dynamic>>())
         _ManifestFile(
+          // Manifests written before `id` existed name the city in the path.
+          f['id'] as String? ??
+              (f['path'] as String).split('/').last.split('.').first,
           f['path'] as String,
           f['sha256'] as String,
           f['bytes'] as int,

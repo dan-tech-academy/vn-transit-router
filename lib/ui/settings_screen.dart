@@ -131,42 +131,43 @@ class SettingsScreen extends StatelessWidget {
                   'en': 'English',
                 }, app.setLang),
               ]),
-              section(tr('Tìm đường', 'Routing'), [
-                SwitchListTile.adaptive(
-                  key: const Key('street-walking'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    tr('Đường đi bộ theo phố', 'Street walking paths'),
-                  ),
-                  value: app.streetWalking,
-                  onChanged: (v) => app.setRouting(streetWalking: v),
+              section(tr('Thành phố', 'City'), [
+                segmented<String>(
+                  const Key('city'),
+                  app.city.id,
+                  {for (final c in AppState.cities) c.id: c.name},
+                  (id) async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    try {
+                      await app.setCity(
+                        AppState.cities.firstWhere((c) => c.id == id),
+                      );
+                    } catch (_) {
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            tr(
+                              'Không tải được dữ liệu thành phố. Kiểm tra kết nối mạng.',
+                              'Could not download the city. Check your connection.',
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                  },
                 ),
                 note(
                   tr(
-                    'Cần mạng. Gửi toạ độ chặng đi bộ (có thể gồm vị trí của bạn) đến routing.openstreetmap.de.',
-                    'Needs a connection. Sends walk end points (which may include your location) to routing.openstreetmap.de.',
-                  ),
-                ),
-              ]),
-              section(tr('Bản đồ offline', 'Offline map'), [
-                Text(
-                  tr(
-                    'Vùng bản đồ đã xem được lưu 30 ngày.',
-                    'Map areas you have viewed are kept for 30 days.',
-                  ),
-                ),
-                note(
-                  tr(
-                    'Tìm đường giữa các trạm chạy offline.',
-                    'Routing between stops works offline.',
+                    'Danh sách tuyến và trạm tải theo thành phố.',
+                    'Lines and stops are downloaded per city.',
                   ),
                 ),
               ]),
               section(tr('Dữ liệu', 'Data'), [
                 Text(
                   tr(
-                    '© OpenStreetMap contributors (ODbL) · xe-buyt.com',
-                    '© OpenStreetMap contributors (ODbL) · xe-buyt.com',
+                    'Bản đồ, địa điểm và lộ trình: Google Maps. Tuyến và trạm: © OpenStreetMap contributors (ODbL) · xe-buyt.com',
+                    'Map, places and directions: Google Maps. Lines and stops: © OpenStreetMap contributors (ODbL) · xe-buyt.com',
                   ),
                 ),
                 note(

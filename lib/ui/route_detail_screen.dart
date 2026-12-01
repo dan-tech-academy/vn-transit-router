@@ -5,13 +5,11 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-import 'package:flutter_map/flutter_map.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../data/transit_data.dart';
 import '../l10n.dart';
-import '../routing/router.dart' as routing;
 import '../routing/vehicles.dart';
 import 'common.dart';
 import 'stop_detail_screen.dart';
@@ -37,7 +35,7 @@ class RouteDetailScreen extends StatefulWidget {
 class _RouteDetailScreenState extends State<RouteDetailScreen> {
   late TransitRoute _route = widget.route;
   late List<TransitRoute> _directions;
-  final _map = MapController();
+  final _map = GheeMapController();
   final _sheet = DraggableScrollableController();
   int? _selected;
   Timer? _tick;
@@ -91,19 +89,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
       _route = _directions[(i + 1) % _directions.length];
       _selected = null;
     });
-    _map.fitCamera(_fit(_route));
-  }
-
-  CameraFit _fit(TransitRoute r) {
-    final h = MediaQuery.sizeOf(context).height;
-    return CameraFit.bounds(
-      bounds: LatLngBounds.fromPoints(r.shape.map(ll).toList()),
-      padding: fitPadding(
-        h,
-        MediaQuery.paddingOf(context).top + 90,
-        h * 0.5 + 24,
-      ),
-    );
+    _map.fit(_route.shape);
   }
 
   @override
@@ -112,15 +98,13 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
     final data = context.read<AppState>().data!;
     final r = _route;
     final color = modeColor(r);
-    final shape = r.shape.map(ll).toList();
     final now = DateTime.now();
     final vehicles = estimateVehicles(r, now);
     final arriving = <int, int>{
       for (final v in vehicles ?? const <VehicleEstimate>[])
         v.nextStop: v.secondsToNext,
     };
-    final headway =
-        r.headwayMin ?? routing.RouterConfig.defaultHeadwayMin(r.mode);
+    final headway = r.headwayMin ?? Timing.defaultHeadwayMin(r.mode);
     Widget fact(IconData icon, String text) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
@@ -140,57 +124,23 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
       body: Stack(
         children: [
           const MapStatusBar(),
-          FlutterMap(
-            mapController: _map,
-            options: MapOptions(
-              initialCameraFit: _fit(r),
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-              ),
-            ),
-            children: [
-              const OsmTileLayer(),
-              PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: shape,
-                    strokeWidth: 5,
-                    color: color,
-                    borderStrokeWidth: 2,
-                    borderColor: Colors.white,
-                  ),
-                ],
-              ),
-              MarkerLayer(
-                markers: [
-                  for (var i = 0; i < r.stops.length; i++)
-                    dotMarker(
-                      data.stops[r.stops[i]].geo,
-                      color,
-                      size: i == _selected ? 18 : 9,
-                    ),
-                  for (final v in vehicles ?? const <VehicleEstimate>[])
-                    Marker(
-                      point: ll(v.position),
-                      width: 28,
-                      height: 28,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: color,
-                          shape: BoxShape.circle,
-                          boxShadow: const [
-                            BoxShadow(color: Color(0x40000000), blurRadius: 4),
-                          ],
-                        ),
-                        child: Icon(
-                          modeIcon(r.mode),
-                          size: 16,
-                          color: onColor(color),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+          GheeMap(
+            controller: _map,
+            center: r.shape.first,
+            fit: r.shape,
+            padding: mapPadding(context, 0.5, bar: 90),
+            lines: [MapLine(r.shape, color)],
+            dots: [
+              for (var i = 0; i < r.stops.length; i++)
+                MapDot(
+                  data.stops[r.stops[i]].geo,
+                  color,
+                  size: i == _selected ? 18 : 9,
+                ),
+            ],
+            pins: [
+              for (final v in vehicles ?? const <VehicleEstimate>[])
+                MapPin(v.position, color, modeIcon(r.mode), centred: true),
             ],
           ),
           MapTopBar(
@@ -332,7 +282,7 @@ class _RouteDetailScreenState extends State<RouteDetailScreen> {
       borderRadius: BorderRadius.circular(12),
       onTap: () {
         setState(() => _selected = i);
-        _map.fitCamera(fitPoint(context, s.geo, 0.5, 16));
+        _map.move(s.geo, 16);
         // The fit assumes a half-height sheet.
         if (_sheet.isAttached && _sheet.size > 0.5) {
           _sheet.animateTo(
